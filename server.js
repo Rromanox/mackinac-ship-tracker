@@ -73,6 +73,7 @@ async function connectToMongoDB() {
     await loadNarrationState();   // restore a persisted narration pause across restarts
     await loadCameraState();      // restore a persisted ship auto-aim pause across restarts
     await loadMackiState();       // Macki Bear's last synced memory / status
+    await addHandPasses();        // passes the tracker missed
   } catch (error) {
     console.error('❌ MongoDB connection failed:', error.message);
     console.error('⚠️ Running without database - data will not be saved');
@@ -1356,6 +1357,25 @@ async function recordPassing(mmsi, name, direction) {
   }
   // Push to connected banners so they can update without waiting for the next poll
   broadcastToClients({ type: 'bridge_passing', data: { mmsi, name, direction, passedTime: rec.passedTime.toISOString() } });
+}
+
+// Passes the tracker missed, added by hand. Checked at every start; each goes in once, and not at all if a pass of
+// the same ship is already on record within an hour of it.
+const HAND_PASSES = [
+  // Hidden by the 102.3-kn bug; time worked out from the motel antenna's track (2 mi west at 11:34 ET, ~12 kn)
+  { mmsi: 366893910, name: 'ALPENA', direction: 'westbound', passedTime: '2026-12-08T11:25:00-05:00' },
+];
+async function addHandPasses() {
+  if (!passingsCollection) return;
+  for (const p of HAND_PASSES) {
+    try {
+      const at = new Date(p.passedTime), hour = 60 * 60 * 1000;
+      const r = await passingsCollection.updateOne(
+        { mmsi: p.mmsi, passedTime: { $gte: new Date(at.getTime() - hour), $lte: new Date(at.getTime() + hour) } },
+        { $setOnInsert: { mmsi: p.mmsi, name: p.name, direction: p.direction, passedTime: at, addedByHand: true } }, { upsert: true });
+      if (r.upsertedCount) console.log(`🌉 Added by hand: ${p.name} ${p.direction} at ${at.toISOString()}`);
+    } catch (e) { console.error('❌ addHandPasses:', e.message); }
+  }
 }
 
 async function getRecentPassings(limit = 10) {
