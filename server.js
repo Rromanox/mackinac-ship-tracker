@@ -1177,13 +1177,43 @@ function isSmallCoastGuardBoat(name) { return /^(US)?CG\s?\d{4,}$/i.test(String(
 // go-fast pleasure boat or fast ferry — hide it on speed alone (no static needed). Remember it
 // (>=26 kn is unambiguous) so it stays hidden even after it slows down.
 const FAST_CRAFT = new Set();
+// AIS sends 102.3 kn when the speed is "not available" (102.2 = "that or more"). It is not a fast boat: one such
+// report used to put a ship in FAST_CRAFT until the next restart (ALPENA missed at the bridge, Dec 8 2026).
+const SPEED_NA = 102;
+function speedKnown(kn) { return typeof kn === 'number' && kn >= 0 && kn < SPEED_NA; }
+// Known to be freighter-sized: her own AIS size, or the curated lengths until AIS sends it
+function knownLongShip(mmsi, name) {
+  if (towUnit(name)) return true;
+  const ais = (staticInfo[mmsi] || {}).length;
+  const len = ais || DB_LEN_M[lenKey(name)] || (SHIP_LEN_FT[lenKey(name)] || 0) * 0.3048;
+  return len >= MIN_VESSEL_LEN;
+}
+// The speed to use for a position report. When the report has none, 0 would be wrong too (the banner and the pass
+// detection skip ships that aren't moving), so use her last reported speed, or how far she moved between reports.
+const speedMemo = {};   // mmsi → { kn, knAt: last reported speed; lat, lon, at: where movement is measured from; est, estAt }
+function usableSpeed(mmsi, pos, fixAt) {
+  const m = speedMemo[mmsi] || (speedMemo[mmsi] = {});
+  const dt = fixAt - m.at;
+  if (!(dt < 10 * 60 * 1000)) Object.assign(m, { lat: pos.Latitude, lon: pos.Longitude, at: fixAt });   // first report, or a long gap
+  else if (dt >= 60 * 1000) {
+    const kn = haversineKm(m.lat, m.lon, pos.Latitude, pos.Longitude) / 1.852 / (dt / 3600000);
+    if (kn < 26) { m.est = kn < 1.5 ? 0 : +kn.toFixed(1); m.estAt = fixAt; }   // under 1.5 = GPS wander at anchor; 26+ = a position jump
+    Object.assign(m, { lat: pos.Latitude, lon: pos.Longitude, at: fixAt });
+  }
+  if (speedKnown(pos.Sog)) { m.kn = pos.Sog; m.knAt = fixAt; return pos.Sog; }
+  if (fixAt - m.knAt < 2 * 60 * 1000) return m.kn;
+  if (fixAt - m.estAt < 5 * 60 * 1000) return m.est;
+  return fixAt - m.knAt < 10 * 60 * 1000 ? m.kn : 0;
+}
 function shouldHideVessel(mmsi, name, speed = 0) {
   if (ALLOWED_MMSI_SERVER.has(mmsi)) return false;
   if (BLOCKED_MMSI_SERVER.has(mmsi)) return true;
   if (CG_SMALL_BOATS.has(mmsi)) return true;
   if (isSmallCoastGuardBoat(name)) { CG_SMALL_BOATS.add(mmsi); return true; } // small USCG response boats (RB-M/RB-S)
-  if (FAST_CRAFT.has(mmsi)) return true;
-  if (speed >= 22) { if (speed >= 26) FAST_CRAFT.add(mmsi); return true; }    // faster than any freighter → pleasure/fast craft
+  if (!knownLongShip(mmsi, name)) {                // never hide a freighter-sized ship for her speed
+    if (FAST_CRAFT.has(mmsi)) return true;
+    if (speedKnown(speed) && speed >= 22) { if (speed >= 26) FAST_CRAFT.add(mmsi); return true; }  // faster than any freighter → pleasure/fast craft
+  }
   const info = staticInfo[mmsi];
   if (info) {
     const t = info.type;
@@ -2339,6 +2369,10 @@ function processAisMessage(message, source) {
     };
   }
 
+  // Settle the speed once, here, so nothing below (camera, banner, map, narration) ever sees "102.3 kn"
+  const posRep = message.MessageType === 'PositionReport' && message.Message && message.Message.PositionReport;
+  if (posRep && meta && meta.MMSI) posRep.Sog = usableSpeed(meta.MMSI, posRep, aisFixAt(meta, source));
+
   if (message.MessageType === 'PositionReport' && message.MetaData) {
     // Shepler's ferries stay hidden from the banner/narration, but we track their real position for
     // the CAMERA cue so the PTZ catches their Mighty Mac pass under the bridge.
@@ -2431,7 +2465,7 @@ function aisCatcherToStreamMessage(m) {
         PositionReport: {
           Latitude: m.lat,
           Longitude: m.lon,
-          Sog: m.speed ?? m.sog ?? 0,
+          Sog: (t === 27 && m.speed === 63) ? null : (m.speed ?? m.sog ?? null),   // null = not available (63 in long-range reports)
           Cog: m.course ?? m.cog ?? 0
         }
       }
