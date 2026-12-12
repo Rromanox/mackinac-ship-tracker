@@ -50,6 +50,15 @@ const CFG = {
   morningHM:  process.env.MORNING_SLOT || '08:30',
   eveningHM:  process.env.EVENING_SLOT || '18:30',
   liveUrl:    process.env.LIVE_URL || '',
+  // members-only full pass: a 16:9 video of the whole pass (approach, under the bridge, heading away), uploaded
+  // PRIVATE; you switch each one to "Members only" in YouTube Studio (the API can't set that)
+  members:        process.env.MEMBERS === '1',
+  membersBefore: +(process.env.MEMBERS_BEFORE_S || 240),   // seconds of the approach before the crossing
+  membersAfter:  +(process.env.MEMBERS_AFTER_S || 120),    // seconds after the crossing (the ship heading away)
+  membersObsUrl:  process.env.MEMBERS_OBS_URL || '',       // a different OBS for these (e.g. the Axis one, ws://127.0.0.1:4456); empty = the main OBS
+  membersObsPass: process.env.MEMBERS_OBS_PASSWORD || '',
+  membersPlaylist:process.env.MEMBERS_PLAYLIST || '',
+  membersKeepDays:+(process.env.MEMBERS_KEEP_DAYS || 7),   // delete the local copy this many days after it uploaded
   nameCard:   process.env.NAME_CARD === '1',          // a banner-style ship card under the video: off (the stream's own banner is in the clip); NAME_CARD=1 turns it on
   cardFont:   process.env.CARD_FONT || (fs.existsSync('C:/Windows/Fonts/segoeuib.ttf') ? 'C:/Windows/Fonts/segoeuib.ttf' : 'C:/Windows/Fonts/arialbd.ttf'),
   cardFontReg:process.env.CARD_FONT_REGULAR || (fs.existsSync('C:/Windows/Fonts/segoeui.ttf') ? 'C:/Windows/Fonts/segoeui.ttf' : 'C:/Windows/Fonts/arial.ttf')
@@ -76,6 +85,9 @@ const lastClipAt = {};    // mmsi -> ts (debounce)
 
 const anthropic = CFG.anthropicKey ? new Anthropic({ apiKey: CFG.anthropicKey }) : null;
 const obs = new OBSWebSocket();
+const membersOwnObs = CFG.members && CFG.membersObsUrl && CFG.membersObsUrl !== CFG.obsUrl;
+const obsMembers = membersOwnObs ? new OBSWebSocket() : obs;
+const membersDir = path.join(CFG.outDir, 'members');   // kept apart so the Shorts slots never pick a members video
 
 // ── tiny helpers ─────────────────────────────────────────────────
 const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a);
@@ -157,28 +169,36 @@ function connectServer() {
 }
 
 // ── OBS connection + replay buffer ───────────────────────────────
-async function connectObs() {
+async function connectObs(o = obs, url = CFG.obsUrl, pass = CFG.obsPass, label = 'OBS') {
   try {
-    await obs.connect(CFG.obsUrl, CFG.obsPass || undefined);
-    log('OBS connected');
+    await o.connect(url, pass || undefined);
+    log(label + ' connected');
     try {
-      const { outputActive } = await obs.call('GetReplayBufferStatus');
-      if (!outputActive) { await obs.call('StartReplayBuffer'); log('started replay buffer'); }
-    } catch (e) { log('replay buffer check failed (is it enabled in OBS?):', e.message); }
+      const { outputActive } = await o.call('GetReplayBufferStatus');
+      if (!outputActive) { await o.call('StartReplayBuffer'); log(label + ': started replay buffer'); }
+    } catch (e) { log(label + ': replay buffer check failed (is it enabled in OBS?):', e.message); }
   } catch (e) {
-    log('OBS connect failed, retrying in 5s:', e.message);
-    setTimeout(connectObs, 5000);
+    log(label + ' connect failed, retrying in 5s:', e.message);
+    setTimeout(() => connectObs(o, url, pass, label), 5000);
   }
 }
 obs.on('ConnectionClosed', () => { log('OBS disconnected, reconnecting in 5s'); setTimeout(connectObs, 5000); });
+const connectMembersObs = () => connectObs(obsMembers, CFG.membersObsUrl, CFG.membersObsPass, 'members OBS');
+if (membersOwnObs) obsMembers.on('ConnectionClosed', () => { log('members OBS disconnected, reconnecting in 5s'); setTimeout(connectMembersObs, 5000); });
 
-function saveReplay() {
-  return new Promise((resolve, reject) => {
-    const to = setTimeout(() => { obs.off('ReplayBufferSaved', h); reject(new Error('replay save timed out')); }, 20000);
-    const h = ({ savedReplayPath }) => { clearTimeout(to); obs.off('ReplayBufferSaved', h); resolve(savedReplayPath); };
-    obs.on('ReplayBufferSaved', h);
-    obs.call('SaveReplayBuffer').catch(err => { clearTimeout(to); obs.off('ReplayBufferSaved', h); reject(err); });
-  });
+// one save at a time per OBS: two saves at once would both get the first file (two ships close together,
+// or a ship's Short and the previous ship's members video). Resolves { file, at }: at = when the replay ends.
+const saveQueue = new Map();
+function saveReplay(o = obs) {
+  const next = (saveQueue.get(o) || Promise.resolve()).catch(() => {}).then(() => new Promise((resolve, reject) => {
+    const at = Date.now();
+    const to = setTimeout(() => { o.off('ReplayBufferSaved', h); reject(new Error('replay save timed out')); }, 20000);
+    const h = ({ savedReplayPath }) => { clearTimeout(to); o.off('ReplayBufferSaved', h); resolve({ file: savedReplayPath, at }); };
+    o.on('ReplayBufferSaved', h);
+    o.call('SaveReplayBuffer').catch(err => { clearTimeout(to); o.off('ReplayBufferSaved', h); reject(err); });
+  }));
+  saveQueue.set(o, next);
+  return next;
 }
 
 // ── ffmpeg helpers ───────────────────────────────────────────────
@@ -335,12 +355,16 @@ async function handlePassing(data) {
     return log(`  ⏰ ${name}: outside clip hours (${CFG.clipStartHour}:00–${CFG.clipEndHour}:00) — skipping`);
   }
   log(`🚢 passing: ${name} (${mmsi}) — clipping in ${CFG.saveDelayMs / 1000}s`);
+  if (CFG.members) {   // runs on its own: a failed Short doesn't stop the members video
+    log(`  members full pass: saving in ${CFG.membersAfter}s`);
+    setTimeout(() => makeMembersVideo({ mmsi, name, direction: data.direction, passingAt: now })
+      .catch(e => log(`  ✗ members video (${name}) failed:`, e.message)), CFG.membersAfter * 1000);
+  }
 
   await new Promise(r => setTimeout(r, CFG.saveDelayMs)); // let the crossing settle near clip end
 
-  let saved;
-  const savedAt = Date.now();                       // the replay ends (about) now
-  try { saved = await saveReplay(); } catch (e) { return log('  replay save failed:', e.message); }
+  let saved, savedAt;                               // savedAt = when the replay ends
+  try { ({ file: saved, at: savedAt } = await saveReplay()); } catch (e) { return log('  replay save failed:', e.message); }
   log('  saved replay:', saved);
 
   // start the clip NARRATION_LEAD_S seconds before the narration began (if it played for this ship)
@@ -391,6 +415,79 @@ async function handlePassing(data) {
   }
 }
 
+// ── members-only full pass (16:9) ────────────────────────────────
+// Saved MEMBERS_AFTER_S after the crossing, cut to MEMBERS_BEFORE_S + MEMBERS_AFTER_S, copied as-is (no
+// re-encode: full stream quality, no CPU), uploaded PRIVATE. You switch each to "Members only" in YouTube Studio.
+async function makeMembersVideo({ mmsi, name, direction, passingAt }) {
+  let saved, savedAt;
+  try { ({ file: saved, at: savedAt } = await saveReplay(obsMembers)); } catch (e) { return log(`  ✗ members replay save (${name}) failed:`, e.message); }
+  let fromEnd = (savedAt - passingAt) / 1000 + CFG.membersBefore;
+  const len = await probeSeconds(saved);
+  if (len && fromEnd > len) {
+    log(`  ⚠ members: the replay is only ${len.toFixed(0)}s but the full pass needs ${fromEnd.toFixed(0)}s: raise ` +
+        `OBS Settings > Output > Replay Buffer > Maximum Replay Time to at least ${Math.ceil(fromEnd + 15)}s. Using the whole replay.`);
+    fromEnd = len;
+  }
+  fs.mkdirSync(membersDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const outPath = path.join(membersDir, `${stamp}_${normName(name).slice(0, 24) || 'vessel'}_full.mp4`);
+  await run('ffmpeg', ['-y', '-sseof', '-' + fromEnd.toFixed(2), '-i', saved, '-map', '0:v:0', '-map', '0:a?',
+    '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outPath]);
+
+  const when = new Date(passingAt);
+  const day = when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const time = when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const dir = /east/i.test(direction || '') ? 'heading east' : /west/i.test(direction || '') ? 'heading west' : 'passing';
+  const fact = noEmoji(pickFact(name));
+  const cta = CFG.liveUrl ? `\n\nWatch the bridge live, 24/7: ${CFG.liveUrl}` : '';
+  const meta = { kind: 'members', mmsi, name, direction: direction || '', video: path.basename(outPath),
+    title: noEmoji(`${name}: full pass under the Mackinac Bridge, ${day}`).slice(0, 100),
+    description: `The whole pass, start to finish: ${name} ${dir} under the Mackinac Bridge on ${day} at ${time}.` +
+      (fact ? `\n\n${fact}` : '') + `\n\nThank you for being a member! Your support keeps the bridge cam running all year.` + cta,
+    createdAt: new Date().toISOString(), posted: false };
+  fs.writeFileSync(outPath.replace(/\.mp4$/, '.json'), JSON.stringify(meta, null, 2));
+  log(`  ✅ members full pass ready (${len ? Math.min(len, fromEnd).toFixed(0) : '?'}s): ${outPath}`);
+  sweepMembers();
+}
+
+// Uploads every members video not uploaded yet, oldest first. Runs after each new one and every 30 min, so
+// one that failed (YouTube's daily upload quota, no internet) goes up on a later try. Also deletes local
+// copies MEMBERS_KEEP_DAYS after they uploaded (each is a few hundred MB).
+let membersBusy = false;
+async function sweepMembers() {
+  if (membersBusy || !youtube || !fs.existsSync(membersDir)) return;
+  membersBusy = true;
+  try {
+    const items = [];
+    for (const f of fs.readdirSync(membersDir)) {
+      if (!f.endsWith('.json')) continue;
+      const file = path.join(membersDir, f);
+      let m; try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+      const video = path.join(membersDir, m.video || '');
+      if (m.posted) {
+        if (m.postedAt && Date.now() - new Date(m.postedAt).getTime() > CFG.membersKeepDays * 864e5 && fs.existsSync(video)) {
+          try { fs.unlinkSync(video); log(`  members: deleted the local copy of ${m.name} (uploaded ${CFG.membersKeepDays}+ days ago)`); } catch {}
+        }
+      } else if (m.video && fs.existsSync(video)) items.push({ file, video, m });
+    }
+    items.sort((a, b) => String(a.m.createdAt).localeCompare(String(b.m.createdAt)));
+    for (const { file, video, m } of items) {
+      log(`  members: uploading ${m.name} (${(fs.statSync(video).size / 1e6).toFixed(0)} MB)…`);
+      try {
+        const id = await uploadClip(video, m, { privacy: 'private', playlist: CFG.membersPlaylist,
+          tags: ['MackinacBridge', 'GreatLakes', 'freighter', 'ships', 'members'] });
+        Object.assign(m, { posted: true, youtubeId: id, postedAt: new Date().toISOString() });
+        fs.writeFileSync(file, JSON.stringify(m, null, 2));
+        log(`  ✅ members video uploaded (private): https://youtu.be/${id} → in YouTube Studio set Visibility to "Members only"`);
+      } catch (e) {
+        const quota = /quota/i.test(e.message || '') || (e.errors || []).some(x => /quota|uploadLimit/i.test(x.reason || ''));
+        log(quota ? '  members: YouTube daily upload limit reached, trying again in 30 min' : `  ✗ members upload failed (trying again in 30 min): ${e.message}`);
+        break;
+      }
+    }
+  } finally { membersBusy = false; }
+}
+
 // ── YouTube posting + 2/day scheduler (Phase 2) ──────────────────
 let youtube = null;
 function initYouTube() {
@@ -401,22 +498,22 @@ function initYouTube() {
     return true;
   } catch (e) { log('YouTube auth load failed:', e.message); return false; }
 }
-async function uploadClip(videoPath, meta) {
+async function uploadClip(videoPath, meta, { privacy = CFG.ytPrivacy, playlist = CFG.ytPlaylist,
+    tags = ['Shorts', 'GreatLakes', 'MackinacBridge', 'ships', 'freighter'] } = {}) {
   const res = await youtube.videos.insert({
     part: ['snippet', 'status'],
     requestBody: {
       snippet: { title: (meta.title || meta.name).slice(0, 100),
-        description: (meta.description || '').slice(0, 4900), categoryId: CFG.ytCategory,
-        tags: ['Shorts', 'GreatLakes', 'MackinacBridge', 'ships', 'freighter'] },
-      status: { privacyStatus: CFG.ytPrivacy, selfDeclaredMadeForKids: false }
+        description: (meta.description || '').slice(0, 4900), categoryId: CFG.ytCategory, tags },
+      status: { privacyStatus: privacy, selfDeclaredMadeForKids: false }
     },
     media: { body: fs.createReadStream(videoPath) }
   });
   const id = res.data.id;
-  if (CFG.ytPlaylist) {
+  if (playlist) {
     try {
       await youtube.playlistItems.insert({ part: ['snippet'],
-        requestBody: { snippet: { playlistId: CFG.ytPlaylist, resourceId: { kind: 'youtube#video', videoId: id } } } });
+        requestBody: { snippet: { playlistId: playlist, resourceId: { kind: 'youtube#video', videoId: id } } } });
       log('  added to playlist');
     } catch (e) { log('  (playlist add failed:', e.message + ')'); }
   }
@@ -496,7 +593,11 @@ async function checkSlots() {
   }
   await loadFacts();
   await connectObs();
+  if (membersOwnObs) await connectMembersObs();
+  if (CFG.members) log(`Members full pass ON — ${CFG.membersBefore}s before to ${CFG.membersAfter}s after each crossing, from ` +
+    (membersOwnObs ? CFG.membersObsUrl : 'the main OBS') + ` (replay buffer must hold ${CFG.membersBefore + CFG.membersAfter + 15}s+)`);
   if (CFG.ytEnabled && initYouTube()) {
+    if (CFG.members) { sweepMembers(); setInterval(sweepMembers, 30 * 60000); }
     if (CFG.postEach) {
       log(`YouTube posting ON — uploading EVERY clip as ${CFG.ytPrivacy} (you publish the good ones)`);
     } else {
