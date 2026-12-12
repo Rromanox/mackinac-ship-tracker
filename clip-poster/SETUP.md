@@ -68,20 +68,26 @@ It skips clips that are too dark (night/fog) automatically.
 ## Members videos (full pass, 16:9)
 
 With `MEMBERS=1` in `.env`, every ship also gets a **horizontal video of the whole pass**: from
-`MEMBERS_BEFORE_S` (4 min) before it crosses to `MEMBERS_AFTER_S` (2 min) after: a 6-minute video. It is a straight copy of the
-stream (no re-render), so it has the full stream picture and sound. The file lands in `clips/members/` and uploads
-to YouTube as **private**.
+`MEMBERS_BEFORE_S` (4 min) before it crosses to `MEMBERS_AFTER_S` (2 min) after: a 6-minute video. It comes from
+the **Axis OBS** (the camera that follows the ship), as a straight copy of that stream (no re-render), so it has
+the full Axis picture and sound. The file lands in `clips/members/` and uploads to YouTube as **private**.
+The Shorts keep coming from the main OBS.
 
 **One step by hand:** YouTube doesn't let a program set "Members only". In **YouTube Studio ▸ Content**, open the
 new video ▸ **Visibility ▸ Members only** ▸ Save. (Channel memberships must be turned on first.)
 
 Setup:
-1. OBS ▸ Settings ▸ Output ▸ Replay Buffer: **Maximum Replay Time 390 seconds** (the window says if it's too short),
-   and raise **Maximum Memory** if OBS shows one (about 1000 MB at 15 Mbps: 390 s needs roughly 730 MB). The Shorts still use only their own
-   last ~45 s, so they don't change.
-2. In `.env`: `MEMBERS=1`, and optionally `MEMBERS_PLAYLIST`.
-3. To take the members video from the **Axis** stream instead (it follows the ship), set
-   `MEMBERS_OBS_URL=ws://127.0.0.1:4456` + `MEMBERS_OBS_PASSWORD`, and turn on the Replay Buffer in that OBS too.
+1. In the **Axis OBS** ("OBS Studio AXIS" shortcut):
+   - **Tools ▸ WebSocket Server Settings**: Enable, port **4456**, **Show Connect Info** ▸ copy the password.
+   - **Settings ▸ Output ▸ Replay Buffer**: ✅ Enable, **Maximum Replay Time 390 seconds**, Maximum Memory about
+     **600 MB** if it shows one (390 s at 7 Mbps needs about 350 MB).
+   - **Settings ▸ Output ▸ Recording ▸ Recording Format = mp4**.
+   - The main OBS doesn't change (its 75 s buffer is for the Shorts).
+2. In `.env`: `MEMBERS=1`, `MEMBERS_OBS_PASSWORD=` (the password from step 1), and optionally `MEMBERS_PLAYLIST`.
+   `MEMBERS_OBS_URL` defaults to the Axis OBS (`ws://127.0.0.1:4456`); `MEMBERS_OBS_URL=main` takes them from the
+   main OBS instead.
+3. The Axis OBS must be running for members videos (the window says "members OBS connect failed" if it isn't; the
+   Shorts keep working).
 
 If YouTube's daily upload limit is reached, the video waits in `clips/members/` and uploads on a later try
 (every 30 min). Local copies are deleted `MEMBERS_KEEP_DAYS` (7) days after they upload.

@@ -55,7 +55,7 @@ const CFG = {
   members:        process.env.MEMBERS === '1',
   membersBefore: +(process.env.MEMBERS_BEFORE_S || 240),   // seconds of the approach before the crossing
   membersAfter:  +(process.env.MEMBERS_AFTER_S || 120),    // seconds after the crossing (the ship heading away)
-  membersObsUrl:  process.env.MEMBERS_OBS_URL || '',       // a different OBS for these (e.g. the Axis one, ws://127.0.0.1:4456); empty = the main OBS
+  membersObsUrl:  process.env.MEMBERS_OBS_URL || 'ws://127.0.0.1:4456',   // the Axis OBS (follows the ship); 'main' = the main OBS
   membersObsPass: process.env.MEMBERS_OBS_PASSWORD || '',
   membersPlaylist:process.env.MEMBERS_PLAYLIST || '',
   membersKeepDays:+(process.env.MEMBERS_KEEP_DAYS || 7),   // delete the local copy this many days after it uploaded
@@ -85,7 +85,7 @@ const lastClipAt = {};    // mmsi -> ts (debounce)
 
 const anthropic = CFG.anthropicKey ? new Anthropic({ apiKey: CFG.anthropicKey }) : null;
 const obs = new OBSWebSocket();
-const membersOwnObs = CFG.members && CFG.membersObsUrl && CFG.membersObsUrl !== CFG.obsUrl;
+const membersOwnObs = CFG.members && CFG.membersObsUrl !== 'main' && CFG.membersObsUrl !== CFG.obsUrl;
 const obsMembers = membersOwnObs ? new OBSWebSocket() : obs;
 const membersDir = path.join(CFG.outDir, 'members');   // kept apart so the Shorts slots never pick a members video
 
