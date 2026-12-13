@@ -104,7 +104,7 @@ If YouTube's daily upload limit is reached, the video waits in `clips/members/` 
 - If Claude fails, a plain title and description are used, and the video still uploads.
 
 **The red LIVE badge:** it's part of the Axis OBS picture. `MEMBERS_LIVE_BADGE=replay` draws a red REPLAY badge
-over it, and `=remove` blurs it away. Both re-encode the video on the GPU (NVENC HEVC, below-normal priority); if
+over it, and `=remove` blurs it away. Both re-encode the video (`MEMBERS_ENCODER`: Intel QSV first, then NVIDIA NVENC, then the CPU; below-normal priority); if
 that fails, the video is kept with the badge as before. To check the look first, run
 `node clip-poster.js --badge-test clips\members\<some video>.mp4`, then open `clips\badge-test.png`.
 

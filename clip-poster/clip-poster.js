@@ -517,10 +517,32 @@ function badgeGraph() {
     `drawtext=fontfile='${escFilterPath(CFG.cardFont)}':text='REPLAY':fontsize=${Math.round(bh * 0.52)}:fontcolor=white:` +
     `x=${bx + tx}+(${bw - tx - Math.round(bh * 0.2)}-text_w)/2:y=${by}+(${bh}-text_h)/2[v]`;
 }
-function coverBadge(inputOpts, src, outPath, extra = []) {
-  return run('ffmpeg', [...inputOpts, '-hwaccel', 'auto', '-i', src, '-filter_complex', badgeGraph(), '-map', '[v]', '-map', '0:a?',
-    '-c:v', 'hevc_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '23', '-b:v', '11M', '-maxrate', '16M', '-bufsize', '22M',
-    '-tag:v', 'hvc1', '-c:a', 'copy', ...extra, '-movflags', '+faststart', outPath], { low: true });
+// Encoders tried in MEMBERS_ENCODER order; the first that works is remembered. hevc_qsv = the Intel iGPU (idle on the
+// streaming PC: the live streams use NVENC), hevc_nvenc needs an NVIDIA driver new enough for this ffmpeg, libx264
+// runs on the CPU (4 threads, below normal priority) as the last resort.
+const ENCODER_ARGS = {
+  hevc_qsv:   ['-c:v', 'hevc_qsv', '-preset', 'medium', '-global_quality', '22', '-tag:v', 'hvc1'],
+  hevc_nvenc: ['-c:v', 'hevc_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '23', '-b:v', '11M', '-maxrate', '16M', '-bufsize', '22M', '-tag:v', 'hvc1'],
+  libx264:    ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', '4', '-pix_fmt', 'yuv420p']
+};
+let goodEncoder = null;
+async function coverBadge(inputOpts, src, outPath, extra = []) {
+  const list = (process.env.MEMBERS_ENCODER || 'hevc_qsv,hevc_nvenc,libx264').split(',').map(s => s.trim()).filter(e => ENCODER_ARGS[e]);
+  const order = goodEncoder ? [goodEncoder, ...list.filter(e => e !== goodEncoder)] : list;
+  let lastErr = new Error('no usable encoder in MEMBERS_ENCODER');
+  for (const enc of order) {
+    try {
+      await run('ffmpeg', [...inputOpts, '-i', src, '-filter_complex', badgeGraph(), '-map', '[v]', '-map', '0:a?',
+        ...ENCODER_ARGS[enc], '-c:a', 'copy', ...extra, '-movflags', '+faststart', outPath], { low: true });
+      if (goodEncoder !== enc) log(`  members: encoding with ${enc}`);
+      goodEncoder = enc;
+      return;
+    } catch (e) {
+      lastErr = e;
+      log(`  members: encoder ${enc} didn't work${order.indexOf(enc) < order.length - 1 ? ', trying the next one' : ''}:`, e.message.slice(-200).replace(/\s+/g, ' '));
+    }
+  }
+  throw lastErr;
 }
 
 // ── members title + description: researched, never repeated ─────
