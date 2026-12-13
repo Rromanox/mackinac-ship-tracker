@@ -43,6 +43,7 @@ const CFG = {
   ambientVol:   +(process.env.AMBIENT_VOLUME || 0.30),
   narrationVol: +(process.env.NARRATION_VOLUME || 1.40),
   ytEnabled:  process.env.YT_ENABLED === '1',
+  shorts:     process.env.SHORTS !== '0',      // 0 = no Shorts at all (members videos only)
   postEach:   process.env.POST_EACH === '1',   // 1 = upload every clip immediately (private) | 0 = 2/day best-of slots
   ytPrivacy:  process.env.YT_PRIVACY || 'private',
   ytCategory: process.env.YT_CATEGORY || '19',
@@ -360,6 +361,7 @@ async function handlePassing(data) {
     setTimeout(() => makeMembersVideo({ mmsi, name, direction: data.direction, passingAt: now })
       .catch(e => log(`  ✗ members video (${name}) failed:`, e.message)), CFG.membersAfter * 1000);
   }
+  if (!CFG.shorts) return;   // SHORTS=0: members video only
 
   await new Promise(r => setTimeout(r, CFG.saveDelayMs)); // let the crossing settle near clip end
 
@@ -592,13 +594,15 @@ async function checkSlots() {
     return process.exit(0);
   }
   await loadFacts();
-  await connectObs();
+  if (CFG.shorts || !membersOwnObs) await connectObs();   // SHORTS=0 with the Axis OBS for members: the main OBS isn't needed
   if (membersOwnObs) await connectMembersObs();
   if (CFG.members) log(`Members full pass ON — ${CFG.membersBefore}s before to ${CFG.membersAfter}s after each crossing, from ` +
     (membersOwnObs ? CFG.membersObsUrl : 'the main OBS') + ` (replay buffer must hold ${CFG.membersBefore + CFG.membersAfter + 15}s+)`);
   if (CFG.ytEnabled && initYouTube()) {
     if (CFG.members) { sweepMembers(); setInterval(sweepMembers, 30 * 60000); }
-    if (CFG.postEach) {
+    if (!CFG.shorts) {
+      log('Shorts OFF (SHORTS=0): no Shorts are made or uploaded');
+    } else if (CFG.postEach) {
       log(`YouTube posting ON — uploading EVERY clip as ${CFG.ytPrivacy} (you publish the good ones)`);
     } else {
       log(`YouTube posting ON — slots ${CFG.morningHM} & ${CFG.eveningHM} local (${CFG.ytPrivacy}); checking hourly`);

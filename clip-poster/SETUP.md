@@ -84,6 +84,7 @@ Setup:
    - **Settings ▸ Output ▸ Recording ▸ Recording Format = mp4**.
    - The main OBS doesn't change (its 75 s buffer is for the Shorts).
 2. In `.env`: `MEMBERS=1`, `MEMBERS_OBS_PASSWORD=` (the password from step 1), and optionally `MEMBERS_PLAYLIST`.
+   Add `SHORTS=0` if you want only the members videos and no Shorts.
    `MEMBERS_OBS_URL` defaults to the Axis OBS (`ws://127.0.0.1:4456`); `MEMBERS_OBS_URL=main` takes them from the
    main OBS instead.
 3. The Axis OBS must be running for members videos (the window says "members OBS connect failed" if it isn't; the
