@@ -95,7 +95,15 @@ const obsMembers = membersOwnObs ? new OBSWebSocket() : obs;
 const membersDir = path.join(CFG.outDir, 'members');   // kept apart so the Shorts slots never pick a members video
 
 // ── tiny helpers ─────────────────────────────────────────────────
-const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a);
+// Everything it prints also goes to clip-poster-log.txt (next to this file's working folder), so it can be read
+// later; over 5 MB at startup it moves to clip-poster-log.old.txt and a new one starts.
+const LOG_FILE = path.join(process.cwd(), 'clip-poster-log.txt');
+try { if (fs.statSync(LOG_FILE).size > 5e6) fs.renameSync(LOG_FILE, LOG_FILE.replace(/\.txt$/, '.old.txt')); } catch {}
+const log = (...a) => {
+  console.log(new Date().toLocaleTimeString(), ...a);
+  const line = a.map(x => x instanceof Error ? (x.stack || x.message) : typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ');
+  try { fs.appendFileSync(LOG_FILE, new Date().toLocaleString('en-US') + '  ' + line + '\n'); } catch {}
+};
 const normName = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 // Maritime Identification Digits → flag (Great Lakes–relevant subset)
 const MID = { '316':'🇨🇦', '366':'🇺🇸','367':'🇺🇸','368':'🇺🇸','369':'🇺🇸','338':'🇺🇸',
@@ -590,18 +598,25 @@ async function sweepMembers() {
         if (m.postedAt && Date.now() - new Date(m.postedAt).getTime() > CFG.membersKeepDays * 864e5 && fs.existsSync(video)) {
           try { fs.unlinkSync(video); log(`  members: deleted the local copy of ${m.name} (uploaded ${CFG.membersKeepDays}+ days ago)`); } catch {}
         }
+      } else if (m.uploadingAt && Date.now() - new Date(m.uploadingAt).getTime() < 3 * 3600e3) {
+        // an upload started less than 3 h ago (maybe by a clip poster that was restarted mid-upload): don't send it twice
       } else if (m.video && fs.existsSync(video)) items.push({ file, video, m });
     }
     items.sort((a, b) => String(a.m.createdAt).localeCompare(String(b.m.createdAt)));
     for (const { file, video, m } of items) {
       log(`  members: uploading ${m.name} (${(fs.statSync(video).size / 1e6).toFixed(0)} MB)…`);
+      m.uploadingAt = new Date().toISOString();
+      fs.writeFileSync(file, JSON.stringify(m, null, 2));
       try {
         const id = await uploadClip(video, m, { privacy: 'private', playlist: CFG.membersPlaylist,
           tags: ['MackinacBridge', 'GreatLakes', 'freighter', 'ships', 'members'] });
         Object.assign(m, { posted: true, youtubeId: id, postedAt: new Date().toISOString() });
+        delete m.uploadingAt;
         fs.writeFileSync(file, JSON.stringify(m, null, 2));
         log(`  ✅ members video uploaded (private): https://youtu.be/${id} → in YouTube Studio set Visibility to "Members only"`);
       } catch (e) {
+        delete m.uploadingAt;   // it failed here (not a restart): the next sweep may try again
+        fs.writeFileSync(file, JSON.stringify(m, null, 2));
         const quota = /quota/i.test(e.message || '') || (e.errors || []).some(x => /quota|uploadLimit/i.test(x.reason || ''));
         log(quota ? '  members: YouTube daily upload limit reached, trying again in 30 min' : `  ✗ members upload failed (trying again in 30 min): ${e.message}`);
         break;

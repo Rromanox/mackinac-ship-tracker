@@ -5,3 +5,4 @@ clips/
 *.mp3
 credentials.json
 token.json
+clip-poster-log*.txt
