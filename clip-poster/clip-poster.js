@@ -17,6 +17,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import os from 'node:os';
 import WebSocket from 'ws';
 import OBSWebSocket from 'obs-websocket-js';
 import Anthropic from '@anthropic-ai/sdk';
@@ -60,6 +61,8 @@ const CFG = {
   membersObsPass: process.env.MEMBERS_OBS_PASSWORD || '',
   membersPlaylist:process.env.MEMBERS_PLAYLIST || '',
   membersKeepDays:+(process.env.MEMBERS_KEEP_DAYS || 7),
+  membersBadge:   (process.env.MEMBERS_LIVE_BADGE || 'keep').toLowerCase(),   // the Axis OBS's red LIVE badge: keep | remove | replay
+  membersBadgeBox:(process.env.MEMBERS_BADGE_BOX || '4,96,236,74').split(',').map(Number),   // x,y,w,h of it in the 2560x1440 Axis picture
   membersModel:   process.env.MEMBERS_MODEL || 'claude-opus-5-5',    // writes each members title + description (web research)
   membersOthersMi:+(process.env.MEMBERS_OTHERS_MI || 1),     // another moving ship this close to the bridge during the video = "in the frame"
   motelUrl:       process.env.MOTEL_URL || 'https://shadowofthebridge.com',
@@ -71,6 +74,7 @@ const CFG = {
 const TEST_MODE = process.argv.includes('--test');
 const POST_NOW  = process.argv.includes('--post-now');
 function argVal(flag) { const i = process.argv.indexOf(flag); return i >= 0 ? process.argv[i + 1] : null; }
+const BADGE_TEST = argVal('--badge-test');   // render 15 s of a video with the LIVE badge covered + one frame as a PNG
 const RENDER_FILE = argVal('--render');   // manually render a raw replay file into the pool
 const RENDER_NAME = argVal('--name');
 const RENDER_STYLE = argVal('--style');   // 'pad' | 'zoom' — override the clip style for this manual render
@@ -244,9 +248,10 @@ function saveReplay(o = obs) {
 }
 
 // ── ffmpeg helpers ───────────────────────────────────────────────
-function run(cmd, args) {
+function run(cmd, args, { low = false } = {}) {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args);
+    if (low) try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}   // leave the live streams first in line
     let err = '';
     p.stderr.on('data', d => { err += d; });
     p.on('error', reject);
@@ -474,8 +479,16 @@ async function makeMembersVideo({ mmsi, name, direction, passingAt }) {
   fs.mkdirSync(membersDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const outPath = path.join(membersDir, `${stamp}_${normName(name).slice(0, 24) || 'vessel'}_full.mp4`);
-  await run('ffmpeg', ['-y', '-sseof', '-' + fromEnd.toFixed(2), '-i', saved, '-map', '0:v:0', '-map', '0:a?',
-    '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outPath]);
+  const cut = ['-y', '-sseof', '-' + fromEnd.toFixed(2)];
+  const copyArgs = [...cut, '-i', saved, '-map', '0:v:0', '-map', '0:a?',
+    '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outPath];
+  if (CFG.membersBadge === 'remove' || CFG.membersBadge === 'replay') {
+    try { await coverBadge(cut, saved, outPath); }
+    catch (e) {
+      log('  ⚠ members: covering the LIVE badge failed, keeping it this time:', e.message.slice(-400));
+      await run('ffmpeg', copyArgs);
+    }
+  } else await run('ffmpeg', copyArgs);
 
   const others = othersInFrame(mmsi, passingAt - CFG.membersBefore * 1000, passingAt + CFG.membersAfter * 1000);
   const { title, description } = await writeMembersMeta({ mmsi, name, direction, passingAt, others });
@@ -484,6 +497,30 @@ async function makeMembersVideo({ mmsi, name, direction, passingAt }) {
   fs.writeFileSync(outPath.replace(/\.mp4$/, '.json'), JSON.stringify(meta, null, 2));
   log(`  ✅ members full pass ready (${len ? Math.min(len, fromEnd).toFixed(0) : '?'}s): ${outPath}`);
   sweepMembers();
+}
+
+// The red LIVE badge is in the Axis OBS picture itself, so it's covered here: blurred away from the surrounding
+// sky (MEMBERS_LIVE_BADGE=remove) or replaced by a REPLAY badge in the same style (=replay). That needs a
+// re-encode: NVENC HEVC at about the stream's quality, below-normal priority so the live streams sharing the GPU
+// come first. Try it on any recording with:  node clip-poster.js --badge-test <video>
+function badgeGraph() {
+  const [bx, by, bw, bh] = CFG.membersBadgeBox;
+  if (CFG.membersBadge === 'remove') return `[0:v]delogo=x=${bx}:y=${by}:w=${bw}:h=${bh}[v]`;
+  // red (229,57,53) rounded box, white dot, bold white text
+  const R = Math.round(bh * 0.2), cx = Math.round(bh * 0.38), cy = Math.round(bh / 2), dr = Math.round(bh * 0.12);
+  const dot = `lt(hypot(X-${cx},Y-${cy}),${dr})`;
+  const corner = `gt(hypot(max(max(0,${R}-X),X-(W-1-${R})),max(max(0,${R}-Y),Y-(H-1-${R}))),${R})`;
+  const tx = Math.round(bh * 0.66);   // the text starts right of the dot
+  return `color=c=black:s=${bw}x${bh}:r=30,format=rgba,` +
+    `geq=r='if(${dot},255,229)':g='if(${dot},255,57)':b='if(${dot},255,53)':a='if(${corner},0,255)'[badge];` +
+    `[0:v][badge]overlay=${bx}:${by}:shortest=1,` +
+    `drawtext=fontfile='${escFilterPath(CFG.cardFont)}':text='REPLAY':fontsize=${Math.round(bh * 0.52)}:fontcolor=white:` +
+    `x=${bx + tx}+(${bw - tx - Math.round(bh * 0.2)}-text_w)/2:y=${by}+(${bh}-text_h)/2[v]`;
+}
+function coverBadge(inputOpts, src, outPath, extra = []) {
+  return run('ffmpeg', [...inputOpts, '-hwaccel', 'auto', '-i', src, '-filter_complex', badgeGraph(), '-map', '[v]', '-map', '0:a?',
+    '-c:v', 'hevc_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '23', '-b:v', '11M', '-maxrate', '16M', '-bufsize', '22M',
+    '-tag:v', 'hvc1', '-c:a', 'copy', ...extra, '-movflags', '+faststart', outPath], { low: true });
 }
 
 // ── members title + description: researched, never repeated ─────
@@ -709,6 +746,18 @@ async function checkSlots() {
   if (POST_NOW) {   // one-shot: upload the best recent clip immediately, then exit
     if (initYouTube()) { log('POST-NOW: uploading the best clip from the last 48h…'); if (!(await postSlot('manual', 48))) log('POST-NOW: no clip in the last 48h to post'); }
     else log('POST-NOW: no token.json — run "node youtube-auth.js" first');
+    return process.exit(0);
+  }
+  if (BADGE_TEST) {   // one-shot: 15 s of a video with the LIVE badge covered (MEMBERS_LIVE_BADGE, default replay here) + a PNG
+    if (!fs.existsSync(BADGE_TEST)) { log('--badge-test: file not found:', BADGE_TEST); return process.exit(1); }
+    if (CFG.membersBadge === 'keep') CFG.membersBadge = 'replay';
+    const out = path.join(CFG.outDir, 'badge-test.mp4');
+    fs.mkdirSync(CFG.outDir, { recursive: true });
+    try {
+      await coverBadge(['-y', '-ss', '5'], BADGE_TEST, out, ['-t', '15']);
+      await run('ffmpeg', ['-y', '-ss', '2', '-i', out, '-frames:v', '1', out.replace(/\.mp4$/, '.png')]);
+      log(`--badge-test (${CFG.membersBadge}): wrote ${out} and ${out.replace(/\.mp4$/, '.png')}`);
+    } catch (e) { log('--badge-test failed:', e.message.slice(-800)); return process.exit(1); }
     return process.exit(0);
   }
   if (RENDER_FILE) {   // one-shot: render a raw replay file into the pool, then exit
