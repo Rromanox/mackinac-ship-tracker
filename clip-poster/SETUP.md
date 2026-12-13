@@ -93,6 +93,16 @@ Setup:
 If YouTube's daily upload limit is reached, the video waits in `clips/members/` and uploads on a later try
 (every 30 min). Local copies are deleted `MEMBERS_KEEP_DAYS` (7) days after they upload.
 
+**Titles and descriptions** are written by Claude (`MEMBERS_MODEL`, needs `ANTHROPIC_API_KEY`):
+- The first time a ship gets a members video, Claude researches it on the web (builder, owner, cargo, history,
+  fun facts) and keeps the verified facts in `clips/members/research.json` for 120 days. About $0.25 the first
+  time, about $0.03 for later passes.
+- Any other moving ship within `MEMBERS_OTHERS_MI` (1 mi) of the bridge during the 6 minutes is named too.
+- Every title and description is kept in `clips/members/history.json`, so none repeats, even for the same ship.
+- The code adds the pass details plus links to `MOTEL_URL` (shadowofthebridge.com), `SHIPS_URL`
+  (ships.shadowofthebridge.com) and `LIVE_URL`.
+- If Claude fails, a plain title and description are used, and the video still uploads.
+
 ## What's next (Phase 2)
 Once the clips look good, I add the **auto-post half**: a scored daily pool that picks the
 **best morning + best evening clip** and uploads them to YouTube Shorts. That needs a one-time

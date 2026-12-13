@@ -59,7 +59,11 @@ const CFG = {
   membersObsUrl:  process.env.MEMBERS_OBS_URL || 'ws://127.0.0.1:4456',   // the Axis OBS (follows the ship); 'main' = the main OBS
   membersObsPass: process.env.MEMBERS_OBS_PASSWORD || '',
   membersPlaylist:process.env.MEMBERS_PLAYLIST || '',
-  membersKeepDays:+(process.env.MEMBERS_KEEP_DAYS || 7),   // delete the local copy this many days after it uploaded
+  membersKeepDays:+(process.env.MEMBERS_KEEP_DAYS || 7),
+  membersModel:   process.env.MEMBERS_MODEL || 'claude-opus-5-5',    // writes each members title + description (web research)
+  membersOthersMi:+(process.env.MEMBERS_OTHERS_MI || 1),     // another moving ship this close to the bridge during the video = "in the frame"
+  motelUrl:       process.env.MOTEL_URL || 'https://shadowofthebridge.com',
+  shipsUrl:       process.env.SHIPS_URL || 'https://ships.shadowofthebridge.com',   // delete the local copy this many days after it uploaded
   nameCard:   process.env.NAME_CARD === '1',          // a banner-style ship card under the video: off (the stream's own banner is in the clip); NAME_CARD=1 turns it on
   cardFont:   process.env.CARD_FONT || (fs.existsSync('C:/Windows/Fonts/segoeuib.ttf') ? 'C:/Windows/Fonts/segoeuib.ttf' : 'C:/Windows/Fonts/arialbd.ttf'),
   cardFontReg:process.env.CARD_FONT_REGULAR || (fs.existsSync('C:/Windows/Fonts/segoeui.ttf') ? 'C:/Windows/Fonts/segoeui.ttf' : 'C:/Windows/Fonts/arial.ttf')
@@ -142,6 +146,31 @@ function pickFact(name) {
   return pool.length ? pool[Math.floor(Math.random() * pool.length)] : '';
 }
 
+// ── who else is near the bridge (for "two ships in the frame") ───
+const BRIDGE = { lat: 45.8117, lon: -84.7287 };
+const nearLog = {};   // mmsi → [{ t, mi, sog }] while within 2 mi of the bridge, last 20 min
+function milesFromBridge(lat, lon) {
+  const dy = (lat - BRIDGE.lat) * 69.05, dx = (lon - BRIDGE.lon) * 69.05 * Math.cos(BRIDGE.lat * Math.PI / 180);
+  return Math.hypot(dx, dy);
+}
+function notePosition(mmsi, lat, lon, sog) {
+  const mi = milesFromBridge(lat, lon);
+  if (mi > 2) return;
+  const now = Date.now(), a = nearLog[mmsi] || (nearLog[mmsi] = []);
+  a.push({ t: now, mi, sog });
+  while (a.length && now - a[0].t > 20 * 60000) a.shift();
+}
+// other named, moving vessels within MEMBERS_OTHERS_MI of the bridge between from and to
+function othersInFrame(mmsi, from, to) {
+  return Object.keys(nearLog).filter(k => +k !== +mmsi).map(k => {
+    const pts = nearLog[k].filter(p => p.t >= from && p.t <= to && p.mi <= CFG.membersOthersMi && p.sog >= 1.5);
+    const info = staticInfo[k] || {};
+    if (!pts.length || !info.name) return null;
+    const ft = lenFtByName[normName(info.name)] || (info.lengthM ? Math.round(info.lengthM * 3.28084) : null);
+    return { mmsi: +k, name: info.name, type: typeName(info.type) || 'vessel', lengthFt: ft, closestMi: +Math.min(...pts.map(p => p.mi)).toFixed(2) };
+  }).filter(Boolean).sort((a, b) => a.closestMi - b.closestMi);
+}
+
 // ── server WebSocket (trigger + metadata) ────────────────────────
 function connectServer() {
   const ws = new WebSocket(CFG.serverWs);
@@ -158,6 +187,10 @@ function connectServer() {
       const sd = d.Message && d.Message.ShipStaticData;
       if (sd && sd.Dimension) staticInfo[mmsi].lengthM = (sd.Dimension.A || 0) + (sd.Dimension.B || 0);
       if (sd && sd.Type) staticInfo[mmsi].type = sd.Type;
+      if (sd && sd.Destination && sd.Destination.trim()) staticInfo[mmsi].destination = sd.Destination.trim();
+      if (sd && sd.MaximumStaticDraught) staticInfo[mmsi].draughtM = sd.MaximumStaticDraught;
+      const pr = d.Message && d.Message.PositionReport;
+      if (pr && typeof pr.Latitude === 'number' && typeof pr.Longitude === 'number') notePosition(mmsi, pr.Latitude, pr.Longitude, pr.Sog || 0);
     } else if (m.type === 'narrate' && m.data && m.data.mmsi) {
       narrationUrl[m.data.mmsi] = CFG.serverHttp + m.data.url;
       narrationHeardAt[m.data.mmsi] = Date.now();   // the narration starts playing on the stream about now
@@ -436,20 +469,107 @@ async function makeMembersVideo({ mmsi, name, direction, passingAt }) {
   await run('ffmpeg', ['-y', '-sseof', '-' + fromEnd.toFixed(2), '-i', saved, '-map', '0:v:0', '-map', '0:a?',
     '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outPath]);
 
-  const when = new Date(passingAt);
-  const day = when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const time = when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const dir = /east/i.test(direction || '') ? 'heading east' : /west/i.test(direction || '') ? 'heading west' : 'passing';
-  const fact = noEmoji(pickFact(name));
-  const cta = CFG.liveUrl ? `\n\nWatch the bridge live, 24/7: ${CFG.liveUrl}` : '';
-  const meta = { kind: 'members', mmsi, name, direction: direction || '', video: path.basename(outPath),
-    title: noEmoji(`${name}: full pass under the Mackinac Bridge, ${day}`).slice(0, 100),
-    description: `The whole pass, start to finish: ${name} ${dir} under the Mackinac Bridge on ${day} at ${time}.` +
-      (fact ? `\n\n${fact}` : '') + `\n\nThank you for being a member! Your support keeps the bridge cam running all year.` + cta,
-    createdAt: new Date().toISOString(), posted: false };
+  const others = othersInFrame(mmsi, passingAt - CFG.membersBefore * 1000, passingAt + CFG.membersAfter * 1000);
+  const { title, description } = await writeMembersMeta({ mmsi, name, direction, passingAt, others });
+  const meta = { kind: 'members', mmsi, name, direction: direction || '', video: path.basename(outPath), title, description,
+    others: others.map(o => o.name), createdAt: new Date().toISOString(), posted: false };
   fs.writeFileSync(outPath.replace(/\.mp4$/, '.json'), JSON.stringify(meta, null, 2));
   log(`  ✅ members full pass ready (${len ? Math.min(len, fromEnd).toFixed(0) : '?'}s): ${outPath}`);
   sweepMembers();
+}
+
+// ── members title + description: researched, never repeated ─────
+// The first time a ship gets a members video, Claude researches it on the web (builder, owner, history, records,
+// fun facts) and the verified facts are saved in clips/members/research.json; later passes of the same ship reuse
+// them without searching again (cheaper) and must pick a different angle. clips/members/history.json keeps every
+// title and description so none repeats. The links and the pass details are added by the code (always correct).
+const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
+const tagText = (t, tag) => { const m = String(t).match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>')); return m ? m[1].trim() : ''; };
+const plainText = s => noEmoji(String(s || '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/\n{3,}/g, '\n\n')).trim();
+async function writeMembersMeta({ mmsi, name, direction, passingAt, others }) {
+  const when = new Date(passingAt);
+  const day = when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const time = when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const dirWord = /east/i.test(direction || '') ? 'eastbound' : /west/i.test(direction || '') ? 'westbound' : '';
+  const info = staticInfo[mmsi] || {};
+  const lenFt = lenFtByName[normName(name)] || (info.lengthM ? Math.round(info.lengthM * 3.28084) : null);
+  const ourFacts = (factsByName && factsByName[normName(name)]) || [];
+  const histFile = path.join(membersDir, 'history.json'), resFile = path.join(membersDir, 'research.json');
+  const history = readJson(histFile, []), research = readJson(resFile, {});
+  const mine = history.filter(h => +h.mmsi === +mmsi || normName(h.name) === normName(name));
+  const known = research[mmsi] && Date.now() - new Date(research[mmsi].at).getTime() < 120 * 864e5 ? research[mmsi] : null;
+  const commercial = others.filter(o => /freighter|tanker|tug/i.test(o.type) || (o.lengthFt || 0) >= 200);
+
+  const footer = '\n\n----------\n' +
+    `${name} passed under the Mackinac Bridge${dirWord ? ' ' + dirWord : ''} on ${day} at ${time} Eastern` +
+    (others.length ? `, with ${others.map(o => o.name).join(' and ')} nearby.` : '.') +
+    `\n\nFilmed live from the Riviera Motel in Mackinaw City, Michigan, next to the Mackinac Bridge. Stay with us: ${CFG.motelUrl}` +
+    `\nTrack every ship near the bridge live: ${CFG.shipsUrl}` +
+    (CFG.liveUrl ? `\nWatch the bridge live, 24/7: ${CFG.liveUrl}` : '') +
+    '\n\nThank you for being a member! Your support keeps the bridge cam running all year.';
+  const fallbackFact = noEmoji(pickFact(name));
+  let title = `${name}${commercial.length ? ' and ' + commercial[0].name : ''}: full pass under the Mackinac Bridge, ${day}`;
+  let body = `The whole pass, start to finish: ${name}${dirWord ? ' ' + dirWord : ''} under the Mackinac Bridge.` + (fallbackFact ? '\n\n' + fallbackFact : '');
+
+  if (anthropic && mmsi) {   // mmsi 0 = npm run test-clip: no research for a fake ship
+    try {
+      const system =
+        'You write the YouTube title and description for a members-only video: the full 6-minute pass of a ship under the Mackinac Bridge, ' +
+        'filmed by a ship-following camera at the Riviera Motel in Mackinaw City, Michigan. Spell the city "Mackinaw City" and the bridge "Mackinac Bridge".\n' +
+        (known ? 'Verified research on this ship is given below; write from it and the other facts given. Do not search.\n'
+               : 'First research the ship with web search: builder and year built, owner/operator, length and capacity, the cargo it usually carries, ' +
+                 'home port, former names, history (records, incidents, notable voyages, namesake) and fun facts. Prefer the operator, ' +
+                 'boatnerd.com, Great Lakes Vessel Online, Wikipedia and news sources.\n') +
+        'Only state facts that come from your sources or from the facts given. If you cannot confirm something, leave it out. Never guess.\n' +
+        'Reply in exactly this format and nothing else:\n<title>...</title>\n<description>...</description>' +
+        (known ? '' : '\n<research>a compact fact sheet of everything you verified about the ship, one fact per line, each with its source site</research>') +
+        '\nTitle: at most 85 characters, no emojis, no hashtags. Name the ship' + (commercial.length ? ' and the other ship in the frame' : '') +
+        '. Make it specific to this pass and different from every earlier title listed.\n' +
+        'Description: plain text for YouTube (no markdown, no asterisks, no headings, no links, no hashtags), 1,200 to 2,500 characters in short ' +
+        'paragraphs. Open with what members see in this pass (direction, time of day' + (others.length ? ', the other ships nearby' : '') +
+        '), then the ship: what it is, who built and runs it, what it carries, its history, and two or three fun facts. ' +
+        'Use a different opening, angle and set of facts from the earlier descriptions listed for this ship. The links and pass details are added after it.';
+      const facts = [
+        `Ship: ${name} (MMSI ${mmsi})`, countryFromMmsi(mmsi) ? `Flag: ${countryFromMmsi(mmsi)}` : '',
+        typeName(info.type) ? `AIS type: ${typeName(info.type)}` : '', lenFt ? `Length: about ${lenFt.toLocaleString('en-US')} ft` : '',
+        info.destination ? `AIS destination: ${info.destination}` : '', info.draughtM ? `AIS draught: ${info.draughtM} m` : '',
+        `This pass: ${dirWord || 'direction unknown'}, ${day} at ${time} Eastern`,
+        others.length ? 'Other vessels near the bridge during the video: ' + others.map(o => `${o.name} (${o.type}${o.lengthFt ? ', ' + o.lengthFt + ' ft' : ''}, closest ${o.closestMi} mi from the bridge)`).join('; ') : 'No other ships near the bridge during the video.',
+        ourFacts.length ? 'Facts from our own ship list:\n- ' + ourFacts.join('\n- ') : '',
+        known ? 'Verified research (from an earlier pass):\n' + known.notes : '',
+        mine.length ? 'Earlier titles for this ship (do not repeat):\n- ' + mine.map(h => h.title).join('\n- ') : '',
+        mine.length ? 'Openings of earlier descriptions for this ship (use a different angle):\n- ' + mine.slice(-5).map(h => h.opening).join('\n- ') : '',
+        'Recent titles for other ships (do not copy their wording):\n- ' + history.slice(-15).map(h => h.title).join('\n- ')
+      ].filter(Boolean).join('\n\n');
+      const req = { model: CFG.membersModel, max_tokens: 16000, system, output_config: { effort: 'medium' }, fallbacks: 'default',
+        tools: known ? undefined : [{ type: 'web_search_20260209', name: 'web_search', max_uses: 6 }] };
+      const messages = [{ role: 'user', content: facts }];
+      let res;
+      for (let i = 0; i < 5; i++) {
+        res = await anthropic.messages.create({ ...req, messages }, { headers: { 'anthropic-beta': 'server-side-fallback-2026-07-01' } });
+        if (res.stop_reason !== 'pause_turn') break;
+        messages.push({ role: 'assistant', content: res.content });   // server tool still working: let it continue
+      }
+      if (res.stop_reason === 'refusal') throw new Error('the model declined');
+      const text = res.content.filter(c => c.type === 'text').map(c => c.text).join('');
+      const t = plainText(tagText(text, 'title')), d = plainText(tagText(text, 'description'));
+      if (!t || d.length < 200) throw new Error('no usable title/description in the reply');
+      title = t; body = d;
+      const notes = tagText(text, 'research');
+      if (!known && notes) { research[mmsi] = { name, at: new Date().toISOString(), notes }; fs.writeFileSync(resFile, JSON.stringify(research, null, 2)); }
+      log(`  members: wrote the title and description${known ? ' (saved research)' : ' (web research)'}`);
+    } catch (e) { log('  members: AI title/description failed, using the plain one:', e.message); }
+  }
+  // never the same title twice
+  const used = new Set(history.map(h => String(h.title).toLowerCase()));
+  title = noEmoji(title).slice(0, 100);
+  for (const extra of [`, ${day}`, `, ${day} ${time}`]) {
+    if (!used.has(title.toLowerCase())) break;
+    title = (title.slice(0, 100 - extra.length) + extra);
+  }
+  history.push({ mmsi, name, at: new Date(passingAt).toISOString(), title, opening: body.slice(0, 300) });
+  fs.writeFileSync(histFile, JSON.stringify(history.slice(-1000), null, 2));
+  return { title, description: (body + footer).slice(0, 4900) };
 }
 
 // Uploads every members video not uploaded yet, oldest first. Runs after each new one and every 30 min, so
