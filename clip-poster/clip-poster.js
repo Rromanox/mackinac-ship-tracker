@@ -39,8 +39,17 @@ const CFG = {
   clipStyle:    (process.env.CLIP_STYLE || 'pad'),     // 'pad' = blur-pad (nothing cropped) | 'zoom' = zoomed-in on a blurred bg
   clipZoom:     +(process.env.CLIP_ZOOM || 1.5),       // (zoom style) 1 = full width, higher = bigger subject + more side crop; blur fills the rest
   clipPanX:     +(process.env.CLIP_PAN_X || 0),         // (zoom style) horizontal shift in px: + moves the picture RIGHT, - moves it LEFT
-  clipStartHour:+(process.env.CLIP_START_HOUR ?? 6),   // only clip between these local hours
-  clipEndHour:  +(process.env.CLIP_END_HOUR ?? 24),    // 6–24 = 6:00am to 11:59pm (skip the dark overnight)
+  // no clip or members video of a night pass (Kevin, Dec 14 2026): sun at or below this height at the camera
+  // (-0.833 = sunset/sunrise). SKIP_NIGHT=0 turns it off.
+  skipNight:    process.env.SKIP_NIGHT !== '0',
+  nightSunDeg:  +(process.env.NIGHT_SUN_DEG ?? -0.833),
+  // every boat video ends up here (Kevin: Videos\boats replay); OBS's raw replays are moved to its "raw" folder
+  boatsDir:     process.env.BOATS_DIR || path.join(os.homedir(), 'Videos', 'boats replay'),
+  // the older Freighter Cam clips (Macki on each ship) in boatsDir: daylight ones get the REPLAY badge, a researched
+  // title + description and go up PRIVATE, only in these local hours (before YouTube's daily reset at midnight
+  // Pacific = 3 AM Eastern, so the day's new passes always come first). BACKFILL=0 turns it off.
+  backfill:     process.env.BACKFILL !== '0',
+  backfillHours:(process.env.BACKFILL_HOURS || '22-3').split('-').map(Number),
   ambientVol:   +(process.env.AMBIENT_VOLUME || 0.30),
   narrationVol: +(process.env.NARRATION_VOLUME || 1.40),
   ytEnabled:  process.env.YT_ENABLED === '1',
@@ -60,7 +69,7 @@ const CFG = {
   membersObsUrl:  process.env.MEMBERS_OBS_URL || 'ws://127.0.0.1:4456',   // the Axis OBS (follows the ship); 'main' = the main OBS
   membersObsPass: process.env.MEMBERS_OBS_PASSWORD || '',
   membersPlaylist:process.env.MEMBERS_PLAYLIST || '',
-  membersKeepDays:+(process.env.MEMBERS_KEEP_DAYS || 7),
+  membersKeepDays:+(process.env.MEMBERS_KEEP_DAYS || 0),   // 0 = keep every members video (Kevin's gallery)
   membersBadge:   (process.env.MEMBERS_LIVE_BADGE || 'keep').toLowerCase(),   // the Axis OBS's red LIVE badge: keep | remove | replay
   membersBadgeBox:(process.env.MEMBERS_BADGE_BOX || '4,96,236,74').split(',').map(Number),   // x,y,w,h of it in the 2560x1440 Axis picture
   membersModel:   process.env.MEMBERS_MODEL || 'claude-opus-5-5',    // writes each members title + description (web research)
@@ -156,6 +165,38 @@ async function loadFacts() {
 function pickFact(name) {
   const pool = (factsByName && factsByName[normName(name)]) || [];
   return pool.length ? pool[Math.floor(Math.random() * pool.length)] : '';
+}
+
+// ── sun height at the camera (degrees; below -0.833 = after sunset / before sunrise) ──
+const CAMERA_SITE = { lat: 45.7871, lon: -84.7283 };
+function sunAlt(ms, lat = CAMERA_SITE.lat, lon = CAMERA_SITE.lon) {
+  const r = Math.PI / 180, d = ms / 864e5 + 2440587.5 - 2451545.0;   // days since J2000
+  const g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * r, e = (23.439 - 0.00000036 * d) * r;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = ((18.697374558 + 24.06570982441908 * d) % 24 + 24) % 24;
+  const ha = (gmst * 15 + lon) * r - ra, la = lat * r;
+  return Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha)) / r;
+}
+// file names Kevin can read: "2026-12-14 08-04"
+const localStamp = ms => { const t = new Date(ms), p = n => String(n).padStart(2, '0');
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}-${p(t.getMinutes())}`; };
+const fileSafe = s => String(s).replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/\s+/g, ' ').trim();
+function freeName(dir, base, ext = '.mp4') {   // base.mp4, else base (2).mp4 ...
+  for (let i = 1; ; i++) { const f = path.join(dir, base + (i > 1 ? ` (${i})` : '') + ext); if (!fs.existsSync(f)) return f; }
+}
+// a members video's file: new ones live in boatsDir, older ones may still be in clips/members
+function videoPathOf(m) {
+  for (const dir of [CFG.boatsDir, membersDir]) { const f = path.join(dir, m.video || ''); if (m.video && fs.existsSync(f)) return f; }
+  return path.join(CFG.boatsDir, m.video || '');
+}
+// move OBS's raw replay (already cut) into boatsDir\raw
+function moveRaw(file) {
+  try {
+    const rawDir = path.join(CFG.boatsDir, 'raw');
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.renameSync(file, freeName(rawDir, path.basename(file, path.extname(file)), path.extname(file)));
+  } catch (e) { log('  (could not move the raw replay into boats replay\\raw:', e.message + ')'); }
 }
 
 // ── who else is near the bridge (for "two ships in the frame") ───
@@ -396,10 +437,10 @@ async function handlePassing(data) {
   const info = staticInfo[mmsi] || {};
   const name = (data.name || info.name || 'Unknown Vessel').trim();
 
-  // Only clip during daylight-ish hours (local time); you review each clip before publishing.
-  const hr = new Date().getHours();
-  if (!TEST_MODE && (hr < CFG.clipStartHour || hr >= CFG.clipEndHour)) {
-    return log(`  ⏰ ${name}: outside clip hours (${CFG.clipStartHour}:00–${CFG.clipEndHour}:00) — skipping`);
+  // No night passes (sunset to sunrise at the camera): nothing is recorded or posted for them.
+  const sun = sunAlt(now);
+  if (!TEST_MODE && CFG.skipNight && sun <= CFG.nightSunDeg) {
+    return log(`  🌙 ${name}: night pass (sun ${sun.toFixed(1)}°) — no video`);
   }
   log(`🚢 passing: ${name} (${mmsi}) — clipping in ${CFG.saveDelayMs / 1000}s`);
   if (CFG.members) {   // runs on its own: a failed Short doesn't stop the members video
@@ -477,8 +518,11 @@ async function makeMembersVideo({ mmsi, name, direction, passingAt }) {
     fromEnd = len;
   }
   fs.mkdirSync(membersDir, { recursive: true });
+  fs.mkdirSync(CFG.boatsDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outPath = path.join(membersDir, `${stamp}_${normName(name).slice(0, 24) || 'vessel'}_full.mp4`);
+  const metaPath = path.join(membersDir, `${stamp}_${normName(name).slice(0, 24) || 'vessel'}_full.json`);   // state stays here
+  const dirWord = /east/i.test(direction || '') ? ' eastbound' : /west/i.test(direction || '') ? ' westbound' : '';
+  const outPath = freeName(CFG.boatsDir, fileSafe(`Full pass ${localStamp(passingAt)} ${name}${dirWord}`));   // the video: Videos\boats replay
   const cut = ['-y', '-sseof', '-' + fromEnd.toFixed(2)];
   const copyArgs = [...cut, '-i', saved, '-map', '0:v:0', '-map', '0:a?',
     '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outPath];
@@ -489,12 +533,13 @@ async function makeMembersVideo({ mmsi, name, direction, passingAt }) {
       await run('ffmpeg', copyArgs);
     }
   } else await run('ffmpeg', copyArgs);
+  moveRaw(saved);   // this save was made for the members video only (a Short makes its own)
 
   const others = othersInFrame(mmsi, passingAt - CFG.membersBefore * 1000, passingAt + CFG.membersAfter * 1000);
   const { title, description } = await writeMembersMeta({ mmsi, name, direction, passingAt, others });
   const meta = { kind: 'members', mmsi, name, direction: direction || '', video: path.basename(outPath), title, description,
     others: others.map(o => o.name), createdAt: new Date().toISOString(), posted: false };
-  fs.writeFileSync(outPath.replace(/\.mp4$/, '.json'), JSON.stringify(meta, null, 2));
+  fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2));
   log(`  ✅ members full pass ready (${len ? Math.min(len, fromEnd).toFixed(0) : '?'}s): ${outPath}`);
   sweepMembers();
 }
@@ -553,7 +598,10 @@ async function coverBadge(inputOpts, src, outPath, extra = []) {
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 const tagText = (t, tag) => { const m = String(t).match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>')); return m ? m[1].trim() : ''; };
 const plainText = s => noEmoji(String(s || '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/\n{3,}/g, '\n\n')).trim();
-async function writeMembersMeta({ mmsi, name, direction, passingAt, others }) {
+// kind 'macki' = an older 2-minute Freighter Cam clip (Macki the bear tells viewers about the ship as it comes up to
+// the bridge), from the backfill; mmsi may be unknown there (research is then found by name), weather from the tracker.
+async function writeMembersMeta({ mmsi, name, direction, passingAt, others, kind = 'members', weather = null }) {
+  const macki = kind === 'macki';
   const when = new Date(passingAt);
   const day = when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const time = when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -563,26 +611,37 @@ async function writeMembersMeta({ mmsi, name, direction, passingAt, others }) {
   const ourFacts = (factsByName && factsByName[normName(name)]) || [];
   const histFile = path.join(membersDir, 'history.json'), resFile = path.join(membersDir, 'research.json');
   const history = readJson(histFile, []), research = readJson(resFile, {});
-  const mine = history.filter(h => +h.mmsi === +mmsi || normName(h.name) === normName(name));
-  const known = research[mmsi] && Date.now() - new Date(research[mmsi].at).getTime() < 120 * 864e5 ? research[mmsi] : null;
+  const mine = history.filter(h => (mmsi && +h.mmsi === +mmsi) || normName(h.name) === normName(name));
+  const resKey = mmsi || 'name:' + normName(name);
+  const fresh = r => r && Date.now() - new Date(r.at).getTime() < 120 * 864e5;
+  const known = fresh(research[resKey]) ? research[resKey]
+    : Object.values(research).find(r => fresh(r) && normName(r.name) === normName(name)) || null;
   const commercial = others.filter(o => /freighter|tanker|tug/i.test(o.type) || (o.lengthFt || 0) >= 200);
 
   const footer = '\n\n----------\n' +
-    `${name} passed under the Mackinac Bridge${dirWord ? ' ' + dirWord : ''} on ${day} at ${time} Eastern` +
+    (macki ? `${name} came up to the Mackinac Bridge${dirWord ? ' ' + dirWord : ''} on ${day} at ${time} Eastern, with Macki telling viewers about her`
+           : `${name} passed under the Mackinac Bridge${dirWord ? ' ' + dirWord : ''} on ${day} at ${time} Eastern`) +
     (others.length ? `, with ${others.map(o => o.name).join(' and ')} nearby.` : '.') +
     `\n\nFilmed live from the Riviera Motel in Mackinaw City, Michigan, next to the Mackinac Bridge. Stay with us: ${CFG.motelUrl}` +
     `\nTrack every ship near the bridge live: ${CFG.shipsUrl}` +
     (CFG.liveUrl ? `\nWatch the bridge live, 24/7: ${CFG.liveUrl}` : '') +
     '\n\nThank you for being a member! Your support keeps the bridge cam running all year.';
   const fallbackFact = noEmoji(pickFact(name));
-  let title = `${name}${commercial.length ? ' and ' + commercial[0].name : ''}: full pass under the Mackinac Bridge, ${day}`;
-  let body = `The whole pass, start to finish: ${name}${dirWord ? ' ' + dirWord : ''} under the Mackinac Bridge.` + (fallbackFact ? '\n\n' + fallbackFact : '');
+  let title = macki ? `${name} with Macki at the Mackinac Bridge, ${day}`
+    : `${name}${commercial.length ? ' and ' + commercial[0].name : ''}: full pass under the Mackinac Bridge, ${day}`;
+  let body = (macki ? `${name}${dirWord ? ' ' + dirWord : ''} comes up to the Mackinac Bridge while Macki tells viewers about her.`
+    : `The whole pass, start to finish: ${name}${dirWord ? ' ' + dirWord : ''} under the Mackinac Bridge.`) + (fallbackFact ? '\n\n' + fallbackFact : '');
 
-  if (anthropic && mmsi) {   // mmsi 0 = npm run test-clip: no research for a fake ship
+  if (anthropic && (mmsi || macki)) {   // mmsi 0 = npm run test-clip: no research for a fake ship
     try {
       const system =
-        'You write the YouTube title and description for a members-only video: the full 6-minute pass of a ship under the Mackinac Bridge, ' +
-        'filmed by a ship-following camera at the Riviera Motel in Mackinaw City, Michigan. Spell the city "Mackinaw City" and the bridge "Mackinac Bridge".\n' +
+        (macki
+          ? 'You write the YouTube title and description for a members-only video: a 2-minute clip from the Freighter Cam, the ship-following ' +
+            'camera at the Riviera Motel in Mackinaw City, Michigan, as a ship comes up to the Mackinac Bridge while Macki, the stream\'s ' +
+            'cartoon bear, appears on screen and tells viewers about the ship. '
+          : 'You write the YouTube title and description for a members-only video: the full 6-minute pass of a ship under the Mackinac Bridge, ' +
+            'filmed by a ship-following camera at the Riviera Motel in Mackinaw City, Michigan. ') +
+        'Spell the city "Mackinaw City" and the bridge "Mackinac Bridge".\n' +
         (known ? 'Verified research on this ship is given below; write from it and the other facts given. Do not search.\n'
                : 'First research the ship with web search: builder and year built, owner/operator, length and capacity, the cargo it usually carries, ' +
                  'home port, former names, history (records, incidents, notable voyages, namesake) and fun facts. Prefer the operator, ' +
@@ -592,16 +651,21 @@ async function writeMembersMeta({ mmsi, name, direction, passingAt, others }) {
         (known ? '' : '\n<research>a compact fact sheet of everything you verified about the ship, one fact per line, each with its source site</research>') +
         '\nTitle: at most 85 characters, no emojis, no hashtags. Name the ship' + (commercial.length ? ' and the other ship in the frame' : '') +
         '. Make it specific to this pass and different from every earlier title listed.\n' +
-        'Description: plain text for YouTube (no markdown, no asterisks, no headings, no links, no hashtags), 1,200 to 2,500 characters in short ' +
-        'paragraphs. Open with what members see in this pass (direction, time of day' + (others.length ? ', the other ships nearby' : '') +
-        '), then the ship: what it is, who built and runs it, what it carries, its history, and two or three fun facts. ' +
+        'Description: plain text for YouTube (no markdown, no asterisks, no headings, no links, no hashtags), ' +
+        (macki ? '900 to 2,000' : '1,200 to 2,500') + ' characters in short paragraphs. Open with what members see in this ' +
+        (macki ? 'clip (the ship coming up to the bridge, direction, time of day, the weather if given, Macki telling the story; do not ' +
+                 'invent what Macki says or what is on screen beyond that)'
+               : 'pass (direction, time of day' + (others.length ? ', the other ships nearby' : '') + ')') +
+        ', then the ship: what it is, who built and runs it, what it carries, its history, and two or three fun facts. ' +
         'Use a different opening, angle and set of facts from the earlier descriptions listed for this ship. The links and pass details are added after it.';
       const facts = [
-        `Ship: ${name} (MMSI ${mmsi})`, countryFromMmsi(mmsi) ? `Flag: ${countryFromMmsi(mmsi)}` : '',
+        `Ship: ${name}${mmsi ? ` (MMSI ${mmsi})` : ''}`, mmsi && countryFromMmsi(mmsi) ? `Flag: ${countryFromMmsi(mmsi)}` : '',
         typeName(info.type) ? `AIS type: ${typeName(info.type)}` : '', lenFt ? `Length: about ${lenFt.toLocaleString('en-US')} ft` : '',
         info.destination ? `AIS destination: ${info.destination}` : '', info.draughtM ? `AIS draught: ${info.draughtM} m` : '',
-        `This pass: ${dirWord || 'direction unknown'}, ${day} at ${time} Eastern`,
-        others.length ? 'Other vessels near the bridge during the video: ' + others.map(o => `${o.name} (${o.type}${o.lengthFt ? ', ' + o.lengthFt + ' ft' : ''}, closest ${o.closestMi} mi from the bridge)`).join('; ') : 'No other ships near the bridge during the video.',
+        `This ${macki ? 'clip' : 'pass'}: ${dirWord || 'direction unknown'}, ${day} at ${time} Eastern`,
+        weather && weather.desc ? `Weather at the bridge then: ${weather.desc}${weather.tempF != null ? ', ' + weather.tempF + ' F' : ''}` +
+          `${weather.windMph != null ? ', wind ' + weather.windMph + ' mph' : ''}${weather.gustMph ? ' gusting ' + weather.gustMph : ''}` : '',
+        macki ? '' : others.length ? 'Other vessels near the bridge during the video: ' + others.map(o => `${o.name} (${o.type}${o.lengthFt ? ', ' + o.lengthFt + ' ft' : ''}, closest ${o.closestMi} mi from the bridge)`).join('; ') : 'No other ships near the bridge during the video.',
         ourFacts.length ? 'Facts from our own ship list:\n- ' + ourFacts.join('\n- ') : '',
         known ? 'Verified research (from an earlier pass):\n' + known.notes : '',
         mine.length ? 'Earlier titles for this ship (do not repeat):\n- ' + mine.map(h => h.title).join('\n- ') : '',
@@ -623,7 +687,7 @@ async function writeMembersMeta({ mmsi, name, direction, passingAt, others }) {
       if (!t || d.length < 200) throw new Error('no usable title/description in the reply');
       title = t; body = d;
       const notes = tagText(text, 'research');
-      if (!known && notes) { research[mmsi] = { name, at: new Date().toISOString(), notes }; fs.writeFileSync(resFile, JSON.stringify(research, null, 2)); }
+      if (!known && notes) { research[resKey] = { name, at: new Date().toISOString(), notes }; fs.writeFileSync(resFile, JSON.stringify(research, null, 2)); }
       log(`  members: wrote the title and description${known ? ' (saved research)' : ' (web research)'}`);
     } catch (e) { log('  members: AI title/description failed, using the plain one:', e.message); }
   }
@@ -634,7 +698,7 @@ async function writeMembersMeta({ mmsi, name, direction, passingAt, others }) {
     if (!used.has(title.toLowerCase())) break;
     title = (title.slice(0, 100 - extra.length) + extra);
   }
-  history.push({ mmsi, name, at: new Date(passingAt).toISOString(), title, opening: body.slice(0, 300) });
+  history.push({ mmsi, name, kind, at: new Date(passingAt).toISOString(), title, opening: body.slice(0, 300) });
   fs.writeFileSync(histFile, JSON.stringify(history.slice(-1000), null, 2));
   return { title, description: (body + footer).slice(0, 4900) };
 }
@@ -652,9 +716,9 @@ async function sweepMembers() {
       if (!f.endsWith('.json')) continue;
       const file = path.join(membersDir, f);
       let m; try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
-      const video = path.join(membersDir, m.video || '');
+      const video = videoPathOf(m);
       if (m.posted) {
-        if (m.postedAt && Date.now() - new Date(m.postedAt).getTime() > CFG.membersKeepDays * 864e5 && fs.existsSync(video)) {
+        if (CFG.membersKeepDays > 0 && m.postedAt && Date.now() - new Date(m.postedAt).getTime() > CFG.membersKeepDays * 864e5 && fs.existsSync(video)) {
           try { fs.unlinkSync(video); log(`  members: deleted the local copy of ${m.name} (uploaded ${CFG.membersKeepDays}+ days ago)`); } catch {}
         }
       } else if (m.uploadingAt && Date.now() - new Date(m.uploadingAt).getTime() < 3 * 3600e3) {
@@ -678,6 +742,115 @@ async function sweepMembers() {
         fs.writeFileSync(file, JSON.stringify(m, null, 2));
         const quota = /quota/i.test(e.message || '') || (e.errors || []).some(x => /quota|uploadLimit/i.test(x.reason || ''));
         log(quota ? '  members: YouTube daily upload limit reached, trying again in 30 min' : `  ✗ members upload failed (trying again in 30 min): ${e.message}`);
+        break;
+      }
+    }
+  } finally { membersBusy = false; }
+}
+
+// ── backfill: the older Freighter Cam clips for the members gallery (Kevin, Dec 14 2026) ──
+// "Freighter Cam <date> <HH-MM> <SHIP>.mp4" in boatsDir (2-min clips the follower saved each time Macki talked about a
+// ship, Oct 29 - Dec 13 2026). State in clips/members/backfill.json, one entry per file: night (sun down at the clip,
+// never uploaded), queued, ready (REPLAY badge + title/description done), done (youtubeId), failed (3 tries) or
+// missing. Uploads run oldest first, only in BACKFILL_HOURS, and stop on YouTube's daily limit until the next night.
+const backfillFile = path.join(membersDir, 'backfill.json');
+const MACKI_CLIP = /^Freighter Cam (\d{4})-(\d\d)-(\d\d) (\d\d)-(\d\d) (.+)\.mp4$/;
+let backfillPausedUntil = 0;
+function inBackfillHours(h = new Date().getHours()) {
+  const [a, b] = CFG.backfillHours;
+  return a <= b ? h >= a && h < b : h >= a || h < b;
+}
+function backfillScan() {
+  const st = readJson(backfillFile, {});
+  if (!fs.existsSync(CFG.boatsDir)) return st;
+  let added = 0;
+  for (const f of fs.readdirSync(CFG.boatsDir)) {
+    const m = f.match(MACKI_CLIP);
+    if (!m || st[f]) continue;
+    const clipMs = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
+    const sun = sunAlt(clipMs + 60000);   // the ship reaches the bridge about a minute into the clip
+    st[f] = { status: sun <= CFG.nightSunDeg ? 'night' : 'queued', name: m[6].trim(), clipAt: new Date(clipMs).toISOString(), sun: +sun.toFixed(1) };
+    added++;
+  }
+  if (added) fs.writeFileSync(backfillFile, JSON.stringify(st, null, 2));
+  return st;
+}
+// the tracker's record of this pass (direction, time, weather), matched by name within 20 min of the clip
+async function trackerPass(name, clipMs) {
+  try {
+    const r = await fetch(`${CFG.serverHttp}/api/passages?ship=${encodeURIComponent(name)}`);
+    const j = await r.json();
+    let best = null;
+    for (const p of j.passes || []) {
+      const dt = Math.abs(p.at - (clipMs + 60000));
+      if (dt < 20 * 60000 && (!best || dt < best.dt)) best = { ...p, dt };
+    }
+    return best;
+  } catch { return null; }
+}
+async function prepareBackfill(f, it) {
+  const video = path.join(CFG.boatsDir, f);
+  const clipMs = Date.parse(it.clipAt);
+  if (!it.badge) {   // the red REPLAY badge over the Axis LIVE badge: re-encode, check the length, then replace the file
+    const tmp = video.replace(/\.mp4$/, '.replay-tmp.mp4');
+    const len0 = await probeSeconds(video);
+    try {
+      await coverBadge(['-y'], video, tmp);
+      const len1 = await probeSeconds(tmp);
+      if (!len1 || (len0 && Math.abs(len0 - len1) > 1.5)) throw new Error(`badge copy is ${len1}s, the clip ${len0}s`);
+      fs.renameSync(tmp, video);
+    } finally { try { fs.unlinkSync(tmp); } catch {} }
+    it.badge = true;
+  }
+  const pass = await trackerPass(it.name, clipMs);
+  const research = readJson(path.join(membersDir, 'research.json'), {});
+  const known = Object.entries(research).find(([k, r]) => /^\d+$/.test(k) && normName(r.name) === normName(it.name));
+  const { title, description } = await writeMembersMeta({ mmsi: known ? +known[0] : 0, name: it.name,
+    direction: pass ? pass.direction : '', passingAt: pass ? pass.at : clipMs + 60000, others: [], kind: 'macki',
+    weather: pass ? pass.weather : null });
+  Object.assign(it, { status: 'ready', title, description, direction: pass ? pass.direction : '', passingAt: pass ? new Date(pass.at).toISOString() : null });
+}
+async function backfillTick({ force = false, upload = true, only = null } = {}) {
+  if (!CFG.backfill || membersBusy || (upload && !youtube)) return;
+  if (!force && (!inBackfillHours() || Date.now() < backfillPausedUntil)) return;
+  const st = backfillScan();
+  const save = () => fs.writeFileSync(backfillFile, JSON.stringify(st, null, 2));
+  const queue = Object.keys(st).filter(f => (st[f].status === 'queued' || st[f].status === 'ready') && (!only || f === only))
+    .sort((a, b) => String(st[a].clipAt).localeCompare(String(st[b].clipAt)));
+  if (!queue.length) return;
+  membersBusy = true;
+  try {
+    for (const f of queue) {
+      if (!force && !inBackfillHours()) break;
+      const it = st[f], video = path.join(CFG.boatsDir, f);
+      if (!fs.existsSync(video)) { it.status = 'missing'; save(); continue; }
+      if (it.uploadingAt && Date.now() - Date.parse(it.uploadingAt) < 3 * 3600e3) continue;   // a restart mid-upload: not twice
+      try {
+        if (it.status === 'queued') { log(`  backfill: preparing ${f}`); await prepareBackfill(f, it); save(); }
+      } catch (e) {
+        it.fails = (it.fails || 0) + 1;
+        if (it.fails >= 3) it.status = 'failed';
+        save();
+        log(`  ✗ backfill: ${f} could not be prepared (try ${it.fails}):`, (e.message || '').slice(-300));
+        continue;
+      }
+      if (!upload) continue;
+      log(`  backfill: uploading ${it.name} (${(fs.statSync(video).size / 1e6).toFixed(0)} MB)…`);
+      it.uploadingAt = new Date().toISOString(); save();
+      try {
+        const id = await uploadClip(video, it, { privacy: 'private', playlist: CFG.membersPlaylist,
+          tags: ['MackinacBridge', 'GreatLakes', 'freighter', 'ships', 'members', 'Macki'] });
+        Object.assign(it, { status: 'done', youtubeId: id, postedAt: new Date().toISOString() });
+        delete it.uploadingAt; save();
+        const left = Object.values(st).filter(x => x.status === 'queued' || x.status === 'ready').length;
+        log(`  ✅ backfill uploaded (private): https://youtu.be/${id} ${it.name}, ${left} to go → set it to "Members only" in YouTube Studio`);
+      } catch (e) {
+        delete it.uploadingAt; save();
+        const quota = /quota|limit/i.test(e.message || '') || (e.errors || []).some(x => /quota|uploadLimit/i.test(x.reason || ''));
+        if (quota) {
+          backfillPausedUntil = Date.now() + 6 * 3600e3;   // past the 3 AM reset; the next night goes on
+          log('  backfill: YouTube daily limit reached, going on the next night');
+        } else log(`  ✗ backfill upload of ${f} failed (trying again later): ${e.message}`);
         break;
       }
     }
@@ -782,6 +955,21 @@ async function checkSlots() {
     } catch (e) { log('--badge-test failed:', e.message.slice(-800)); return process.exit(1); }
     return process.exit(0);
   }
+  if (process.argv.includes('--backfill-status')) {   // one-shot: what the backfill has done and what's left
+    const st = backfillScan(), by = {};
+    for (const [f, x] of Object.entries(st)) (by[x.status] = by[x.status] || []).push(f);
+    for (const [s, l] of Object.entries(by)) log(`${s}: ${l.length}`);
+    return process.exit(0);
+  }
+  const PREP = argVal('--backfill-prepare');   // one-shot: badge + title/description for one clip in boatsDir, no upload
+  if (PREP) {
+    await loadFacts();
+    backfillScan();
+    await backfillTick({ force: true, upload: false, only: PREP });
+    const it = readJson(backfillFile, {})[PREP];
+    log('backfill-prepare:', it ? JSON.stringify(it, null, 1) : 'not found');
+    return process.exit(0);
+  }
   if (RENDER_FILE) {   // one-shot: render a raw replay file into the pool, then exit
     if (!fs.existsSync(RENDER_FILE)) { log('--render: file not found:', RENDER_FILE); return process.exit(1); }
     await loadFacts();
@@ -806,6 +994,13 @@ async function checkSlots() {
     (membersOwnObs ? CFG.membersObsUrl : 'the main OBS') + ` (replay buffer must hold ${CFG.membersBefore + CFG.membersAfter + 15}s+)`);
   if (CFG.ytEnabled && initYouTube()) {
     if (CFG.members) { sweepMembers(); setInterval(sweepMembers, 30 * 60000); }
+    if (CFG.backfill) {
+      const st = backfillScan(), n = s => Object.values(st).filter(x => x.status === s).length;
+      log(`Backfill of the older Freighter Cam clips: ${n('done')} uploaded, ${n('queued') + n('ready')} to go, ${n('night')} night ones kept ` +
+          `but not uploaded; uploads ${CFG.backfillHours[0]}:00–${CFG.backfillHours[1]}:00`);
+      setTimeout(() => backfillTick().catch(e => log('backfill error:', e.message)), 60000);
+      setInterval(() => backfillTick().catch(e => log('backfill error:', e.message)), 10 * 60000);
+    }
     if (!CFG.shorts) {
       log('Shorts OFF (SHORTS=0): no Shorts are made or uploaded');
     } else if (CFG.postEach) {
