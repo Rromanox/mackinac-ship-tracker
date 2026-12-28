@@ -10,6 +10,7 @@ const WebSocket = require('ws');
 const http = require('http');
 const path = require('path');
 const { MongoClient } = require('mongodb');
+const { PassTracks, fixTime, crossingOf, SAVE_MS } = require('./pass-tracks');
 
 // Load .env for local dev (Render injects env vars via its dashboard — there is no .env there)
 try {
@@ -27,6 +28,8 @@ const wss = new WebSocket.Server({ server });
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
 const DB_NAME = 'shiptracker';
 let db = null;
+const passTracks = new PassTracks();
+setInterval(() => passTracks.tick().catch(e => console.error('🧭 track tick:', e.message)), SAVE_MS);
 let shipsCollection = null;
 let passingsCollection = null;
 let passPhotosCollection = null; // one Freighter Cam picture per bridge pass (sent by the streaming PC)
@@ -54,6 +57,8 @@ async function connectToMongoDB() {
     bridgeCondCollection = db.collection('bridge_conditions');
     mackiCollection = db.collection('macki');
     mackiSegCollection = db.collection('macki_segments');
+
+    await passTracks.start(db.collection('pass_tracks'), passingsCollection);   // the path of every ship that passes
 
     // Create indexes for better performance
     await shipsCollection.createIndex({ mmsi: 1 });
@@ -532,8 +537,36 @@ async function passageMonths() {
 }
 function passOut(r) {
   return { name: r.name, direction: r.direction, at: new Date(r.passedTime).getTime(),
-    weather: r.weather || null, photo: r.photoId ? '/api/passages/photo/' + r.photoId : null };
+    weather: r.weather || null, photo: r.photoId ? '/api/passages/photo/' + r.photoId : null, ...(r.track ? { track: true } : {}) };
 }
+// The path of one pass, for replays: /api/passages/track?ship=NAME&at=<the pass's `at` from /api/passages>.
+// Unlike the answers above this one does hold positions (of a pass that already happened), still no MMSI.
+app.get('/api/passages/track', async (req, res) => {
+  const name = String(req.query.ship || '').slice(0, 60), at = Number(req.query.at);
+  if (!name || !(at > 1e12 && at < 1e13)) return res.status(400).json({ error: 'need ship and at' });
+  try {
+    const t = await passTracks.read(name, at);
+    if (!t) return res.status(404).json({ error: 'no track saved for that pass' });
+    res.set('Cache-Control', t.done ? 'public, max-age=86400' : 'no-store').json(t);
+  } catch (e) {
+    console.error('pass track failed:', e.message);
+    res.status(500).json({ error: 'could not read the track' });
+  }
+});
+// The same path in the form the 3D view reads: `at` is the moment her track crosses the bridge line
+app.get('/api/tracks', (req, res) => res.set('Cache-Control', 'no-store').json({ recording: !!passTracks.tracks, crossings: [] }));
+app.get('/api/track', async (req, res) => {
+  const name = String(req.query.ship || '').slice(0, 60), near = Number(req.query.at);
+  if (!name || !(near > 1e12 && near < 1e13)) return res.status(400).json({ error: 'need ship and at' });
+  try {
+    const t = await passTracks.read(name, near), at = t && crossingOf(t.points, t.at), d = t && t.dimension;
+    if (!t || at === null) return res.status(404).json({ error: 'no track saved for that pass' });
+    res.set('Cache-Control', t.done ? 'public, max-age=86400' : 'no-store').json({ at, dim: d ? [d.A, d.B, d.C, d.D] : null, points: t.points });
+  } catch (e) {
+    console.error('3D track failed:', e.message);
+    res.status(500).json({ error: 'could not read the track' });
+  }
+});
 app.get('/api/passages', async (req, res) => {
   if (!passingsCollection) {
     return res.json({ months: [], month: null, passes: recentPassingsMemory.map(passOut), note: 'database offline: recent passes only' });
@@ -1319,6 +1352,10 @@ function aisFixAt(meta, source, now = Date.now()) {
   const t = Date.parse(meta.time_utc.slice(0, 19).replace(' ', 'T') + 'Z');
   return (t > now - 60000 && t <= now) ? t : now;
 }
+// The same for saved tracks, which can use the antenna's own receive time (the camera timing above stays as it was)
+function heardAt(meta, source, now = Date.now()) {
+  return source === 'local' && meta.heardAt > now - 60000 && meta.heardAt <= now + 2000 ? Math.min(meta.heardAt, now) : aisFixAt(meta, source, now);
+}
 const TRK_LOCAL_WINS_MS = 30 * 1000;   // while the local antenna hears a ship, its fixes drive the aim
 
 function checkBridgePassing(mmsi, name, lat, lon, speed, cog, source = 'local', fixAt = Date.now()) {
@@ -1379,6 +1416,9 @@ function checkBridgePassing(mmsi, name, lat, lon, speed, cog, source = 'local', 
 
 async function recordPassing(mmsi, name, direction) {
   const rec = { mmsi, name, direction, passedTime: new Date() };
+  const info = staticInfo[mmsi] || {}, now = lastReport[mmsi] || {};
+  Object.assign(rec, known({ speed: now.speed, course: now.course, heading: now.heading, status: now.status,   // how she was going as she passed
+    draughtM: info.draughtM, destination: info.destination, lengthM: info.length, imo: info.imo }));
   // The weather at the bridge when she passed (for the passages page); skipped if the last reading is stale
   if (currentWeather && Date.now() - currentWeather.at < 30 * 60 * 1000) {
     const w = currentWeather;
@@ -1388,7 +1428,8 @@ async function recordPassing(mmsi, name, direction) {
   if (recentPassingsMemory.length > 20) recentPassingsMemory.pop();
   console.log(`🌉 PASSED THE BRIDGE: ${name} (${mmsi}) ${direction} at ${rec.passedTime.toISOString()}`);
   if (passingsCollection) {
-    await passingsCollection.insertOne({ ...rec });
+    const ins = await passingsCollection.insertOne({ ...rec });
+    passTracks.begin(ins.insertedId, rec, info.dimension);
   }
   // Push to connected banners so they can update without waiting for the next poll
   broadcastToClients({ type: 'bridge_passing', data: { mmsi, name, direction, passedTime: rec.passedTime.toISOString() } });
@@ -2239,24 +2280,25 @@ function stopWatchdog() {
   if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
 }
 
+// AIS codes in words
+const NAV_STATUS = { 0: 'Under way using engine', 1: 'At anchor', 2: 'Not under command', 3: 'Restricted manoeuvrability', 4: 'Constrained by her draught',
+  5: 'Moored', 6: 'Aground', 7: 'Engaged in fishing', 8: 'Under way sailing' };
+const shipTypeName = t => (t >= 80 && t < 90 ? 'Tanker' : t >= 70 && t < 80 ? 'Cargo' : t >= 60 && t < 70 ? 'Passenger' : t === 52 ? 'Tug' : t === 31 || t === 32 ? 'Towing' : t === 50 ? 'Pilot boat'
+  : t === 51 ? 'Search and rescue' : t === 55 ? 'Law enforcement' : t === 35 ? 'Military' : t === 33 ? 'Dredging' : t ? 'Other' : null);
+const known = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== ''));   // never save a blank over something real
+const lastReport = {};   // mmsi → { speed, course, heading, status } from her newest position report
+
 // Database helper functions
 async function saveShipToDatabase(shipData) {
   if (!shipsCollection) return;
   
   try {
-    const shipRecord = {
-      mmsi: shipData.mmsi,
-      name: shipData.name,
-      type: shipData.type || 'Unknown',
-      destination: shipData.destination || null,
-      dimensions: shipData.dimensions || null,
-      firstSeen: new Date(),
-      lastSeen: new Date(),
-      direction: shipData.direction,
-      maxSpeed: shipData.speed || 0,
-      passedBridge: false,
-      passedBridgeTime: null
-    };
+    // What she says about herself, from her static messages. A field is written only once it is known.
+    const info = staticInfo[shipData.mmsi] || {}, last = lastReport[shipData.mmsi] || {};
+    const details = known({ type: shipTypeName(info.type), typeCode: info.type, destination: info.destination, dimensions: info.dimension,
+      lengthM: info.length, draughtM: info.draughtM, imo: info.imo, callsign: info.callsign, eta: cleanEta(info.eta) && info.eta, status: last.status });
+    const blank = { type: 'Unknown', destination: null, dimensions: null };
+    for (const k of Object.keys(blank)) if (k in details) delete blank[k];
     
     await shipsCollection.updateOne(
       { 
@@ -2267,16 +2309,13 @@ async function saveShipToDatabase(shipData) {
         $set: {
           lastSeen: new Date(),
           direction: shipData.direction,
-          maxSpeed: Math.max(shipData.speed || 0, shipRecord.maxSpeed)
+          ...details
         },
+        $max: { maxSpeed: +(shipData.speed || 0).toFixed(1) },   // her top speed so far (this used to be her latest speed)
         $setOnInsert: {
-          mmsi: shipRecord.mmsi,
-          name: shipRecord.name,
-          type: shipRecord.type,
-          destination: shipRecord.destination,
-          dimensions: shipRecord.dimensions,
-          firstSeen: shipRecord.firstSeen,
-          passedBridge: false
+          name: shipData.name,
+          firstSeen: new Date(),
+          ...blank
         }
       },
       { upsert: true }
@@ -2420,7 +2459,10 @@ function processAisMessage(message, source) {
       draughtM: sd.MaximumStaticDraught || prev.draughtM || null,   // metres, ~how loaded she is
       toBow: dim.A || prev.toBow || null,                           // metres from the GPS antenna to the bow / stern:
       toStern: dim.B || prev.toStern || null,                       // the PTZ tracker aims at the middle of the hull
-      eta: sd.Eta || prev.eta || null                               // { Month, Day, Hour, Minute }
+      eta: sd.Eta || prev.eta || null,                              // { Month, Day, Hour, Minute }
+      dimension: length ? { A: dim.A || 0, B: dim.B || 0, C: dim.C || 0, D: dim.D || 0 } : prev.dimension || null,
+      imo: sd.ImoNumber || prev.imo || null,                        // stays with the ship even when she is renamed
+      callsign: (sd.CallSign || '').trim() || prev.callsign || null
     };
   }
 
@@ -2450,6 +2492,14 @@ function processAisMessage(message, source) {
     };
 
     console.log(`🚢 Ship received (${source}): ${shipInfo.name} (MMSI: ${shipInfo.mmsi}) Speed: ${shipInfo.speed} kts`);
+
+    // Her path near the bridge, kept if she passes (see pass-tracks.js)
+    if (_fpr && typeof _fpr.Latitude === 'number' && typeof _fpr.Longitude === 'number') {
+      const course = _fpr.Cog >= 0 && _fpr.Cog < 360 ? +_fpr.Cog.toFixed(1) : null, heading = _fpr.TrueHeading >= 0 && _fpr.TrueHeading < 360 ? _fpr.TrueHeading : null;
+      lastReport[shipInfo.mmsi] = { speed: +shipInfo.speed.toFixed(1), course, heading, status: NAV_STATUS[_fpr.NavigationalStatus] || null };
+      passTracks.note(shipInfo.mmsi, haversineKm(_fpr.Latitude, _fpr.Longitude, BRIDGE_LAT, BRIDGE_LON), { t: fixTime(heardAt(message.MetaData, source), _fpr.Timestamp),
+        lat: +_fpr.Latitude.toFixed(6), lon: +_fpr.Longitude.toFixed(6), speed: +shipInfo.speed.toFixed(1), course, heading });
+    }
 
     // Track for /api/status diagnostics
     recentVessels[shipInfo.mmsi] = { name: shipInfo.name, lastSeen: Date.now() };
@@ -2514,14 +2564,18 @@ function aisCatcherToStreamMessage(m) {
         ShipName: name,
         latitude: m.lat,
         longitude: m.lon,
-        time_utc: m.rxtime || new Date().toISOString()
+        time_utc: m.rxtime || new Date().toISOString(),
+        heardAt: typeof m.rxuxtime === 'number' ? m.rxuxtime * 1000 : null
       },
       Message: {
         PositionReport: {
           Latitude: m.lat,
           Longitude: m.lon,
           Sog: (t === 27 && m.speed === 63) ? null : (m.speed ?? m.sog ?? null),   // null = not available (63 in long-range reports)
-          Cog: m.course ?? m.cog ?? 0
+          Cog: m.course ?? m.cog ?? 0,
+          TrueHeading: m.heading ?? 511,            // 511 and 15 = not available, as in the AISStream feed
+          NavigationalStatus: m.status ?? 15,
+          Timestamp: m.second ?? 60                 // UTC second of the GPS fix
         }
       }
     };
@@ -2540,6 +2594,10 @@ function aisCatcherToStreamMessage(m) {
         ShipStaticData: {
           Type: m.shiptype || null,
           Destination: (m.destination || '').trim() || null,
+          ImoNumber: m.imo || null,
+          CallSign: (m.callsign || '').trim() || null,
+          MaximumStaticDraught: m.draught || null,
+          Eta: m.month ? { Month: m.month, Day: m.day, Hour: m.hour, Minute: m.minute } : null,
           Dimension: { A: m.to_bow || 0, B: m.to_stern || 0, C: m.to_port || 0, D: m.to_starboard || 0 }
         }
       }
