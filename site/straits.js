@@ -18,8 +18,8 @@
   const c = px(LAT, LON), r10 = Math.abs(px(LAT, LON + 16093.4 / 77700)[0] - c[0]);
   svg.innerHTML = [1, 2, 3].map(k => `<circle cx="${c[0]}" cy="${c[1]}" r="${(r10 * k).toFixed(1)}" fill="none" stroke="#e7f3f8" stroke-opacity=".2" stroke-width="1.5"/>`).join('') + `<path d="M${P(along(-3187))}L${P(along(2399))}" stroke="#06202f" stroke-width="10"/><path d="M${P(along(-3187))}L${P(along(2399))}" stroke="#52d3a0" stroke-width="6"/><path d="${across(-579)}${across(579)}" stroke="#f6c24f" stroke-width="6"/>`; chart.append(svg);
   [['Lake Michigan', 45.93, -85.25, 'lake w'], ['Lake Huron', 45.8, -84.02, 'lake e'], ['Mackinac Island', 45.868, -84.615], ['Bois Blanc Island', 45.765, -84.47], ['St. Ignace', 45.878, -84.775], ['Mackinaw City', 45.765, -84.745], ['Beaver Island', 45.69, -85.56], ['Cheboygan', 45.63, -84.5]].forEach(([t, la, lo, cls]) => { const p = make('span', 'place ' + (cls || ''), t); p.style.left = X(lo) + '%'; p.style.top = Y(la) + '%'; if (cls) p.style.color = /w$/.test(cls) ? '#f6c24f' : '#52d3a0'; p.dataset.place = t; chart.append(p); });
-  [10, 20, 30].forEach((m, i) => { const p = make('span', 'place', m + ' mi'); p.style.left = (c[0] - r10 * (i + 1)) / 24.27 + '%'; p.style.top = c[1] / 8.2 + '%'; p.style.opacity = .8; chart.append(p); });
-  box.append(head, scroll, make('div', 'chart-src', 'Depths: NOAA. Land: USGS. Rings are 10 miles apart.'));
+  [10, 20, 30].forEach((m, i) => { const p = make('span', 'place', Units.far(m, 0)); p.style.left = (c[0] - r10 * (i + 1)) / 24.27 + '%'; p.style.top = c[1] / 8.2 + '%'; p.style.opacity = .8; chart.append(p); });
+  box.append(head, scroll, make('div', 'chart-src', 'Depths: NOAA. Land: USGS. Rings are ' + Units.farWords(10, 0) + ' apart.'));
 
   const marks = new Map(); let near = [];
   // Names go where there is room: above, below, right or left of the ship
@@ -43,8 +43,8 @@
       const { s } = v, id = s.mmsi || s.name, moves = s.sog >= .5, dir = moves ? (Math.sin(s.cog * Math.PI / 180) >= 0 ? 'east' : 'west') : 'still', toBridge = moves && (s.lon > LON ? dir === 'west' : dir === 'east'); seen.add(id);
       let a = marks.get(id); if (!a) { a = make('a'); a.append(make('i'), make('span')); a.lastChild.append(make('b'), ''); marks.set(id, a); chart.append(a); }
       a.className = 'vessel ' + dir; a.href = '/passages?ship=' + encodeURIComponent(s.name); a.style.left = v.x + '%'; a.style.top = v.y + '%'; if (a.dataset.k !== String(moves)) { a.firstChild.innerHTML = moves ? HULL : STILL; a.dataset.k = moves; }
-      a.firstChild.firstChild.style.transform = moves ? 'rotate(' + (s.cog - 90) + 'deg)' : ''; v.t = a.lastChild; v.t.firstChild.textContent = s.name; v.t.lastChild.textContent = v.mi.toFixed(v.mi < 10 ? 1 : 0) + ' mi, ' + (moves ? s.sog.toFixed(0) + ' knots' : 'stopped');
-      a.setAttribute('aria-label', s.name + ', ' + v.mi.toFixed(1) + ' miles from the bridge, ' + (moves ? (toBridge ? 'heading for the bridge' : 'heading away') + ' at ' + s.sog.toFixed(0) + ' knots' : 'stopped'));
+      a.firstChild.firstChild.style.transform = moves ? 'rotate(' + (s.cog - 90) + 'deg)' : ''; v.t = a.lastChild; v.t.firstChild.textContent = s.name; v.t.lastChild.textContent = Units.far(v.mi) + ', ' + (moves ? s.sog.toFixed(0) + ' knots' : 'stopped');
+      a.setAttribute('aria-label', s.name + ', ' + Units.farWords(v.mi, 1) + ' from the bridge, ' + (moves ? (toBridge ? 'heading for the bridge' : 'heading away') + ' at ' + s.sog.toFixed(0) + ' knots' : 'stopped'));
     });
     marks.forEach((a, id) => { if (!seen.has(id)) { a.remove(); marks.delete(id); } });
     count.textContent = near.length ? near.length + (near.length === 1 ? ' ship' : ' ships') + ' near the bridge now' : 'No ships near the bridge now'; names();

@@ -9,6 +9,7 @@ const express = require('express');
 const WebSocket = require('ws');
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const { MongoClient } = require('mongodb');
 const { PassTracks, fixTime, crossingOf, SAVE_MS } = require('./pass-tracks');
 
@@ -58,6 +59,7 @@ async function connectToMongoDB() {
     mackiCollection = db.collection('macki');
     mackiSegCollection = db.collection('macki_segments');
 
+    startAlerts(db.collection('alert_visitors'));   // ship alerts (alerts.js)
     await passTracks.start(db.collection('pass_tracks'), passingsCollection);   // the path of every ship that passes
 
     // Create indexes for better performance
@@ -181,7 +183,7 @@ app.use('/flags', express.static(path.join(__dirname, 'flags'), { maxAge: '30d' 
 // Code files are checked for changes on every visit; pictures and videos are kept by browsers for a week.
 // The 3D view is built from `3d-source/` into `site/3d/` (see README).
 const SITE = path.join(__dirname, 'site');
-['site.css', 'owner.css', 'straits.js', 'flight.js', 'weather.js', 'livecam.js', 'bridge-map.js'].forEach(f =>
+['extras.css', 'extras.js', 'sw.js', 'app.webmanifest', 'site.css', 'owner.css', 'straits.js', 'flight.js', 'weather.js', 'livecam.js', 'bridge-map.js'].forEach(f =>
   app.get('/' + f, (req, res) => res.sendFile(path.join(SITE, f))));
 ['open', 'bed', 'brand'].forEach(d => app.use('/' + d, express.static(path.join(SITE, d), { maxAge: '7d', index: false })));
 // no-store: Safari then lets go of the page, and its graphics memory, as soon as the visitor leaves it
@@ -626,7 +628,37 @@ app.get('/api/passages', async (req, res) => {
     res.status(500).json({ error: 'could not read passages' });
   }
 });
-app.get('/passages', (req, res) => res.sendFile(path.join(__dirname, 'passages.html')));
+// A link to one ship shows her name and picture when it is shared (previews.js); every other link gets the page as it is
+app.get('/passages', async (req, res) => {
+  const file = path.join(__dirname, 'passages.html'), letters = String(req.query.ship || '').slice(0, 60).replace(/[^A-Za-z0-9]/g, '');
+  if (!letters || !passingsCollection) return res.sendFile(file);
+  try {
+    const rows = await passingsCollection.find({ name: new RegExp('^[^A-Za-z0-9]*' + letters.split('').join('[^A-Za-z0-9]*') + '[^A-Za-z0-9]*$', 'i') }).sort({ passedTime: -1 }).limit(500).toArray();
+    if (!rows.length) return res.sendFile(file);
+    res.set('Cache-Control', 'public, max-age=60').type('html').send(shipPreview(await fs.promises.readFile(file, 'utf8'), rows.map(passOut), Number(req.query.pass), SITE_URL));
+  } catch (e) { console.error('ship preview failed:', e.message); if (!res.headersSent) res.sendFile(file); }
+});
+
+// ── Ship alerts: visitors who asked get a notification about 15 minutes before a ship arrives (alerts.js) ──
+const { Alerts } = require('./alerts');
+const { shipPreview } = require('./previews');
+const SITE_URL = 'https://ships.shadowofthebridge.com';
+let alerts = null;
+function startAlerts(visitors) {
+  const saved = async id => (await configCollection.findOne({ _id: id }) || {}).v, keep = (id, v) => configCollection.updateOne({ _id: id }, { $set: { v } }, { upsert: true });
+  const a = new Alerts({ site: SITE_URL, coming: () => shipsComing(20, true), store: {
+    keys: () => saved('alert_keys'), saveKeys: v => keep('alert_keys', v), sent: () => saved('alerts_sent'), saveSent: v => keep('alerts_sent', v),
+    all: async () => (await visitors.find({}).toArray()).map(({ _id, ...s }) => [_id, s]), put: (id, s) => visitors.replaceOne({ _id: id }, { ...s, at: new Date() }, { upsert: true }), drop: id => visitors.deleteOne({ _id: id }) } });
+  a.start().then(() => { alerts = a; });
+}
+const alertsAnswer = ask => async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!alerts) return res.status(503).json({ error: 'Alerts are not available right now.' });
+  try { const [code, out] = await ask(alerts, req); res.status(code).json(out); } catch (e) { console.error('🔔 alerts:', e.message); res.status(500).json({ error: 'Alerts are not available right now.' }); }
+};
+app.get('/api/alerts/key', alertsAnswer(a => a.key()));
+app.post('/api/alerts', alertsAnswer((a, req) => a.save(req.body, String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim())));
+app.post('/api/alerts/off', alertsAnswer((a, req) => a.off(req.body)));
 app.get('/upcoming', (req, res) => res.sendFile(path.join(__dirname, 'upcoming.html')));
 
 // ── /site.js: shared by the public pages ──

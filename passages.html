@@ -10,6 +10,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ships Under the Bridge — Mackinac Tracker</title>
 <meta name="description" content="Every freighter that passed under the Mackinac Bridge, month by month, with a picture from the live Freighter Cam and the weather when it passed.">
+<!-- preview -->
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="Ships Under the Mackinac Bridge"><meta property="og:description" content="Live cameras, the next ship on her way, and every freighter that passed under the Mackinac Bridge, with pictures."><meta property="og:url" content="https://ships.shadowofthebridge.com/passages"><meta property="og:image" content="https://ships.shadowofthebridge.com/brand/share-home.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Ships Under the Mackinac Bridge"><meta name="twitter:card" content="summary_large_image">
+<!-- /preview -->
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
 <link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
@@ -54,17 +58,20 @@
   .day { margin-top:3.75rem; } .day h2 { display:flex; flex-wrap:wrap; gap:.3rem 1rem; align-items:baseline; padding-bottom:1.2rem; font-size:clamp(1.9rem,1.3rem + 1.4vw,2.9rem); } .day h2 span { color:var(--soft); font:400 1.1rem/1 Overpass,sans-serif; } .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,17.5rem),1fr)); gap:2.25rem 1.4rem; }
   .pass { display:flex; flex-direction:column; min-width:0; } .pic { display:block; width:100%; aspect-ratio:16/9; padding:0; border:0; background:var(--raise); cursor:zoom-in; overflow:hidden; border-radius:5px; } .pic img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .5s var(--ease); } .pic:hover img { transform:scale(1.025); } .pass.lead { grid-column:span 2; grid-row:span 2; } .lead .pic { flex:1; aspect-ratio:auto; min-height:20rem; }
   .name { background:none; border:0; padding:0; font:800 1.65rem/.98 var(--sign); text-align:left; margin-top:.8rem; display:block; overflow-wrap:anywhere; } .lead .name { font-size:clamp(2.2rem,1.5rem + 1.8vw,3.4rem); } button.name:hover { text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:2px; } .meta { margin-top:.25rem; } .meta b { font-weight:600; } .wx { color:var(--soft); font-size:.95rem; } .pass:not(:has(.pic)) { border-top:2px solid var(--line); } .pass:not(:has(.pic)) .name { margin-top:.7rem; }
+  .ship-acts { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1.3rem; } .pass.shared { outline:4px solid #f6c24f; outline-offset:.6rem; border-radius:4px; } .older { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.15rem; width:100%; min-height:4rem; margin-top:2.5rem; background:#071e2d; color:#fff; font-weight:800; } .older:hover { background:#14405a; color:#fff; } .older small { font-weight:400; color:#b4cad5; font-size:.95rem; }
   .lb { position:fixed; inset:0; background:rgba(3,16,25,.95); color:#f2f7f8; display:none; align-items:center; justify-content:center; flex-direction:column; gap:1rem; padding:1rem; z-index:30; cursor:zoom-out; } .lb.on { display:flex; } .lb img { width:min(100%,(100svh - 8rem)*16/9); border-radius:4px; } .lb div { text-align:center; } .lb button { position:absolute; top:1rem; right:1rem; }
   @media (max-width:1150px) { .tools { grid-template-columns:minmax(0,1fr); } #often { margin-top:2.25rem; } #often .often { grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr)); } }
   @media (max-width:900px) { .film::after { background:linear-gradient(rgba(5,26,40,.74),rgba(5,26,40,.5) 30%,transparent 48%,rgba(5,26,40,.3) 60%,rgba(5,26,40,.86)); } .words h1 { font-size:clamp(3.3rem,15vw,6rem); } .foot { grid-template-columns:1fr; } .watch, .watch.nolive { grid-template-columns:1fr; padding-top:0; } .player { margin:0 calc(-1*var(--gut)); border-radius:0; } .now { padding-top:.6rem; } .stay { grid-template-columns:1fr; } .stay > img { min-height:0; aspect-ratio:16/10; } .say { padding:2rem var(--gut) 3rem; } .log-top { grid-template-columns:1fr; } }
   @media (max-width:620px) {   .month { min-width:6.4rem; } .share p { flex-direction:column; align-items:flex-start; flex-wrap:nowrap; } .share .se { flex-direction:column; align-items:flex-end; } .cal { gap:.25rem; } .d { aspect-ratio:auto; min-height:3.9rem; } .d::after { display:none; } .d > b { left:.35rem; top:.3rem; font-size:1.25rem; } .d em { display:none; } .d.today { box-shadow:inset 0 0 0 2px #f6c24f; } .d .n { left:.35rem; right:.1rem; bottom:.2rem; gap:0 .45rem; } .d .n i { font-size:1.05rem; gap:0; } .d .n svg { display:none; } .d .n .w { color:#f6c24f; } .d .n .e { color:#6fe0b4; } .key label { margin-left:0; } .sum { font-size:1.15rem; } .grid { gap:1.9rem 1rem; } .pass.lead { grid-column:auto; grid-row:auto; } .lead .pic { flex:none; aspect-ratio:16/9; min-height:0; } .acts .btn { flex:1; justify-content:center; padding-inline:.8rem; white-space:nowrap; } .tabs h2 { flex-basis:100%; margin:.3rem 0 .1rem; } .live-tools { flex-basis:100%; margin-left:-.75rem; } .crew { grid-template-columns:1fr; } .crew .join { justify-content:center; } .cam { padding-inline:.5rem; white-space:nowrap; } .cam:first-of-type { margin-left:-.5rem; }
     .pass:not(.lead):has(.pic) { display:grid; grid-template-columns:43% minmax(0,1fr); gap:.9rem; align-items:start; } .pass:not(.lead) .name { margin-top:0; font-size:1.4rem; } .day { margin-top:3rem; } }
 </style>
+<link rel="stylesheet" href="/extras.css">
+<script src="/extras.js"></script>
 <script>if (/[?&](ship|date|month)=/.test(location.search)) document.documentElement.classList.add('direct');   // links to a ship, day or month go straight to the log</script>
 </head>
 <body class="over">
 <header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
-  <nav class="site-nav" aria-label="Pages"><a href="/passages" aria-current="page">Ships Under the Bridge</a><a href="/upcoming">Upcoming</a><a href="/traffic">Traffic</a><a href="/map">Live map</a><a href="/3d">3D view</a><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home" aria-current="page">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic">Traffic</a><a href="/map" data-short="Map">Live map</a><a href="/3d" data-short="3D view">3D view</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
 <main>
   <section class="open" id="open"><div class="stage" id="stage">
     <div class="film" id="film" aria-hidden="true"><img id="still" alt=""></div>
@@ -73,7 +80,7 @@
         <section class="skynow" id="wx" aria-label="Weather at the bridge now" hidden><h2>At the bridge now</h2><b id="wxTemp"></b><div><strong id="wxSky"></strong><span id="wxWind"></span><span id="wxFeel"></span><em id="wxTry" hidden>Trying out this weather</em></div></section></div>
       <div class="foot">
         <div class="next"><h2>Next at the bridge</h2><div id="nextShip">Checking</div></div>
-        <div class="acts"><a class="btn book" id="toLive" href="#watch">Watch live</a><a class="btn" href="/map">See the live map</a></div>
+        <div class="acts"><a class="btn book" id="toLive" href="#watch">Watch live</a><a class="btn" href="/map">See the live map</a><span class="btn" data-alerts-here></span></div>
         <p class="drawn">The Paul R. Tregurtha passing, in our 3D view. <a href="/3d">Open the 3D view</a></p>
       </div>
     </div>
@@ -138,17 +145,18 @@ const shortMonth = m => { const [y, mo] = m.split('-').map(Number); return new D
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
-let state = { month: null, ship: null, day: null };
-let timer = null;
+let state = { month: null, ship: null, day: null, pass: null };
+let timer = null, shownDays = 0;   // phones: how many days of the log are open (0 = the first few)
+const phone = matchMedia('(max-width:768px)');
 
 function readUrl() {
   const p = new URLSearchParams(location.search);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(p.get('date') || '') ? p.get('date') : null;
-  state = { month: date ? date.slice(0, 7) : p.get('month'), ship: p.get('ship'), day: date };
+  state = { month: date ? date.slice(0, 7) : p.get('month'), ship: p.get('ship'), day: date, pass: +p.get('pass') || null };
 }
 function go(next, push = true) {
   const wasShip = !!state.ship;
-  state = Object.assign({ month: null, ship: null, day: null }, next);
+  state = Object.assign({ month: null, ship: null, day: null, pass: null }, next); shownDays = 0;
   if (state.day) state.month = state.day.slice(0, 7);
   const p = new URLSearchParams();
   if (state.ship) p.set('ship', state.ship); else if (state.day) p.set('date', state.day); else if (state.month) p.set('month', state.month);
@@ -261,6 +269,7 @@ function render(d) {
     back('Back to ' + (latest ? monthName(latest) : 'the months'), () => { $('q').value = ''; go({}); });
     top_.append(el('h2', null, all.length ? all[0].name : d.ship));
     if (all.length) top_.append(sentence('Passed the bridge ', [s.passes + (s.passes === 1 ? ' time' : ' times')], ': ', [String(s.eastbound || 0), 'e'], ' eastbound and ', [String(s.westbound || 0), 'w'], ' westbound. Last seen ', [fmtDayYear.format(all[0].at) + ', ' + fmtTime.format(all[0].at)], '. First on record ', [fmtDayYear.format(all[all.length - 1].at)], '.'));
+    if (all.length) { const t = el('div', 'ship-acts'); t.append(Alerts.button(all[0].name), Share.button('Share ' + all[0].name, () => Share.ship(all[0].name), 'btn')); top_.append(t); }
     if (all.length) replays('Her full passes are on our YouTube channel, for Captain members.');
   } else if (state.day && d.month === state.day.slice(0, 7)) {
     passes = all.filter(p => fmtYmd.format(p.at) === state.day);
@@ -283,17 +292,26 @@ function render(d) {
     if (!days.length || days[days.length - 1].key !== key) days.push({ key, at: p.at, list: [] });
     days[days.length - 1].list.push(p);
   });
-  days.forEach((day, i) => {
+  // Phones start with the newest dozen ships, so the page is not a mile long; the button opens more
+  let open = days.length;
+  if (phone.matches && !state.day) { open = shownDays; for (let n = 0; !open || n < 12 && !shownDays; ) { n += days[open++]?.list.length ?? 12; } if (state.pass) open = Math.max(open, days.findIndex(g => g.list.some(p => p.at === state.pass)) + 1); open = Math.min(open, days.length); }
+  days.slice(0, open).forEach((day, i) => {
     const sec = el('section', 'day');
     if (!(state.day && !d.ship)) { const h = el('h2', null, d.ship ? monthName(day.key) : fmtDay.format(day.at)); h.append(el('span', null, d.ship ? day.list.length + (day.list.length === 1 ? ' pass' : ' passes') : ships(day.list.length))); sec.append(h); }
     const grid = el('div', 'grid');
     day.list.forEach((p, j) => { const c = passCard(p, !!d.ship); if (!i && !j && p.photo) c.classList.add('lead'); grid.append(c); });
     sec.append(grid); v.append(sec);
   });
+  if (open < days.length) {
+    const left = days.slice(open).reduce((n, g) => n + g.list.length, 0), b = el('button', 'btn older', 'Show older ships'); b.type = 'button'; b.append(el('small', null, left + ' more ' + (d.ship ? 'passes' : 'in ' + monthName(d.month))));
+    b.onclick = () => { shownDays = open; for (let n = 0; shownDays < days.length && n < 15; ) n += days[shownDays++].list.length; const y = scrollY; render(d); scrollTo(0, y); v.querySelectorAll('.day')[open]?.querySelector('button')?.focus({ preventScroll: true }); }; v.append(b);
+  }
+  const shared = d.ship && state.pass && v.querySelector('.pass.shared'); if (shared && !jumped) { jumped = true; setTimeout(() => shared.scrollIntoView({ block: 'center' }), 60); }
 }
+let jumped = false;
 
 function passCard(p, onShipPage) {
-  const c = el('article', 'pass');
+  const c = el('article', 'pass' + (onShipPage && p.at === state.pass ? ' shared' : ''));
   const east = p.direction === 'eastbound';
   const when = fmtTime.format(p.at);
   if (p.photo) {
@@ -312,13 +330,14 @@ function passCard(p, onShipPage) {
   info.append(meta);
   const wt = wxText(p.weather, '');
   if (wt) info.append(el('div', 'wx', wt));
+  info.append(Share.button('Share ' + p.name + ', ' + when, () => Share.ship(p.name, p)));
   c.append(info);
   return c;
 }
 function wxText(w, lead) {
   if (!w || w.tempF == null) return '';
-  let t = w.tempF + '°F' + (w.desc ? ', ' + w.desc : '');
-  if (w.windMph != null) t += ', wind ' + w.windMph + (w.gustMph && w.gustMph > w.windMph ? '–' + w.gustMph : '') + ' mph';
+  let t = Units.deg(w.tempF) + Units.degSign + (w.desc ? ', ' + w.desc : '');
+  if (w.windMph != null) t += ', wind ' + Units.wind(w.windMph) + (w.gustMph && w.gustMph > w.windMph ? '–' + Units.wind(w.gustMph) : '') + ' ' + Units.windSign;
   return lead + t;
 }
 

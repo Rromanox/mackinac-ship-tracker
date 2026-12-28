@@ -10,6 +10,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Live map: ships near the Mackinac Bridge</title>
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<!-- preview -->
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="Live map of ships near the Mackinac Bridge"><meta property="og:description" content="Every ship in the Straits of Mackinac, moving live on the map."><meta property="og:url" content="https://ships.shadowofthebridge.com/map"><meta property="og:image" content="https://ships.shadowofthebridge.com/brand/share-map.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Live map of ships near the Mackinac Bridge"><meta name="twitter:card" content="summary_large_image">
+<!-- /preview -->
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
     <link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
@@ -36,7 +40,7 @@
         .hull { width:.875rem; height:1.75rem; display:block; fill:var(--soft); } .hull.e { fill:var(--east); } .hull.w { fill:var(--west); } .dot { display:block; width:.875rem; height:.875rem; border-radius:50%; border:3px solid var(--soft); } .dot.near { border-color:var(--hull); } .mark { display:grid; place-items:center; width:1.375rem; height:2rem; } .mark .hull { height:1.625rem; width:.812rem; }
         .ship.open { background:rgba(20,64,90,.62); margin:4px 0; } .ship.open .row:hover { background:none; } .new { color:var(--hull); font-weight:600; }
         .more { padding:2px 1.125rem 1rem 3.25rem; } .more dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 1rem; margin:0; font-size:.98rem; } .more dt { color:var(--soft); } .more dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
-        .more .thru { color:var(--sea); margin-bottom:.5rem; } .past { margin-top:.75rem; } .past img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:.375rem; margin-bottom:.5rem; background:var(--water); outline:1px solid var(--edge); outline-offset:-1px; } .past p { font-size:.95rem; color:var(--soft); }
+        .more-acts { display:flex; flex-wrap:wrap; gap:.2rem 1.4rem; margin-top:.5rem; } .more .thru { color:var(--sea); margin-bottom:.5rem; } .past { margin-top:.75rem; } .past img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:.375rem; margin-bottom:.5rem; background:var(--water); outline:1px solid var(--edge); outline-offset:-1px; } .past p { font-size:.95rem; color:var(--soft); }
         .last { display:grid; grid-template-columns:5.75rem minmax(0,1fr); gap:.75rem; align-items:center; margin:0 1.125rem .875rem; color:var(--soft); text-decoration:none; line-height:1.3; font-size:.92rem; } .last img { width:5.75rem; height:3.375rem; object-fit:cover; border-radius:.312rem; } .last b { display:block; color:var(--text); font:800 1.3rem/1.05 var(--sign); } .last:hover b { text-decoration:underline; text-underline-offset:3px; }
         .last.nopic { grid-template-columns:1fr; } .panel-note { padding:.625rem 1.125rem .75rem; color:var(--soft); font-size:.88rem; border-top:1px solid var(--edge); } .panel-note .connected { color:var(--east); } .panel-note .disconnected { color:var(--west); } .panel-note button { background:none; border:0; padding:0; color:var(--sea); text-decoration:underline; }
 
@@ -60,7 +64,7 @@
         @media (max-width:900px) { .top-bar { padding:0 0 0 1rem; } #shipsPanel, .map-tools { top:calc(var(--bar) + .75rem); } #shipsPanel { width:20rem; max-height:calc(100dvh - var(--bar) - 9rem); } }
         /* Phones: the ship list is a sheet at the bottom, and the key sits inside it */
         @media (max-width:768px) {
-            #shipsPanel { top:auto; left:0; right:0; bottom:0; width:auto; max-height:62dvh; border-radius:.875rem .875rem 0 0; padding-bottom:env(safe-area-inset-bottom); } .panel-header { min-height:3.625rem; }
+            #map { bottom:var(--tab); } #shipsPanel { top:auto; left:0; right:0; bottom:var(--tab); width:auto; max-height:56dvh; border-radius:.875rem .875rem 0 0; } .panel-header { min-height:3.625rem; }
             #cam, #cam.big { left:0; right:0; top:var(--bar); bottom:auto; width:auto; border-radius:0; } #camBig { display:none; } .cam-bar { padding:.25rem .5rem .25rem 1rem; } #camOpen { right:auto; left:.625rem; top:calc(var(--bar) + 4rem); bottom:auto; }
             .near-town .pin b { font-size:1.35rem; } .near-town .pin.l b, .near-town .pin.r b, .near-town .pin.l small { left:0; right:auto; transform:translateX(-50%); } .near-town .pin.l b { top:-6.05rem; } .near-town .pin.l small { top:-4.15rem; } .near-town .pin.r b { top:.45rem; } #camMenu { width:2.75rem; height:2.75rem; } .has-cam .map-tools { top:calc(var(--bar) + 56.25vw + 3.6rem); transition:top .35s var(--ease); } .has-cam:has(#cam.tuck) .map-tools { top:calc(var(--bar) + 56.25vw + .625rem); } .has-cam .maplibregl-ctrl-bottom-right, #camOpen:not([hidden]) ~ #map .maplibregl-ctrl-bottom-right { right:0; }
             .map-tools { right:.625rem; top:calc(var(--bar) + .625rem); } .map-legend { position:static; background:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; padding:2px 1.125rem .875rem; gap:.5rem 1.125rem; } .maplibregl-ctrl-bottom-right { bottom:3.875rem; }
@@ -68,10 +72,12 @@
         @media (max-height:520px) and (min-width:769px) { #cam, #cam.big { width:15rem; } #camBig, .cam-bar a { display:none; } .has-cam .zoom { display:none; } .has-cam .maplibregl-ctrl-bottom-right { right:16.5rem; } }
         @media (max-height:560px) and (min-width:769px) { .map-legend { display:none; } #shipsPanel { max-height:calc(100dvh - var(--bar) - 2rem); } }
     </style>
+<link rel="stylesheet" href="/extras.css">
+<script src="/extras.js"></script>
 </head>
 <body>
 <header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
-  <nav class="site-nav" aria-label="Pages"><a href="/passages">Ships Under the Bridge</a><a href="/upcoming">Upcoming</a><a href="/traffic">Traffic</a><a href="/map" aria-current="page">Live map</a><a href="/3d">3D view</a><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic">Traffic</a><a href="/map" data-short="Map" aria-current="page">Live map</a><a href="/3d" data-short="3D view">3D view</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
     <section id="cam" aria-label="Freighter Cam, live" hidden><div class="cam-ctl" id="camCtl"><div><div class="cam-bar"><b><i></i>Freighter Cam</b><a href="/3d" aria-label="See it in 3D">3D</a><span class="cam-tools" id="camTools"></span><button type="button" id="camBig" aria-pressed="false">Larger</button><button type="button" id="camX" aria-label="Close the Freighter Cam">×</button></div></div></div><div id="camPic"></div><button type="button" id="camMenu" aria-label="Show the camera’s buttons" aria-controls="camCtl" aria-expanded="true"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 12.5 10 7l6 5.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button></section>
     <button type="button" id="camOpen" hidden>Freighter Cam live</button>
     <div id="map" aria-label="Map of the Straits of Mackinac with the ships our antenna hears"></div>
@@ -98,7 +104,7 @@
         <span><svg class="hull w" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>To Lake Michigan</span>
         <span><svg class="hull e" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>To Lake Huron</span>
         <span><i class="dot still"></i>Stopped</span>
-        <span><i class="dot near"></i>Within 3 miles of the bridge</span>
+        <span><i class="dot near"></i><span id="nearWords">Within 3 miles of the bridge</span></span>
         <span class="depth">Shallow<i></i>Deep</span>
     </div>
 
@@ -344,7 +350,7 @@
             const road = (id, classes, color, width, minzoom) => osm(id, 'line', 'transportation', { minzoom, filter: ['all', ['match', ['get', 'class'], classes, true, false], ['!=', ['get', 'brunnel'], 'tunnel'], ['!', ['all', ['==', ['get', 'brunnel'], 'bridge'], ['within', span]]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, 'line-opacity': by(14.2, 1, 15.6, .3) } });
             const bed = k => { const [w, s, e, n] = BED[k]; return { type: 'image', url: new URL('/bed/' + k + '.webp', location.href).href, coordinates: [[w, n], [e, n], [e, s], [w, s]] }; };
             const A = 5.98;
-            const ring = mi => line(Array.from({ length: 121 }, (_, i) => ahead(BRIDGE_LAT, BRIDGE_LON, i * 3, mi * MILE).reverse()), { label: mi + ' miles' });
+            const ring = mi => line(Array.from({ length: 121 }, (_, i) => ahead(BRIDGE_LAT, BRIDGE_LON, i * 3, mi * MILE).reverse()), { label: Units.farWords(mi, 0) });
             // Sharper photos for looking closely. They stop at the Canadian border, so they are asked for in boxes that stay on this side
             const photos = {}, boxes = [[-92, 41.7, -83.6, 46.09], [-92, 46.09, -84.4, 46.5], [-83.6, 43.05, -82.42, 45.5]];
             boxes.forEach((bounds, i) => photos['photo' + i] = { type: 'raster', tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, minzoom: 11, maxzoom: 16, bounds, attribution: 'Photos and hills: USGS' });
@@ -574,13 +580,14 @@
             map.getSource('routes').setData(all(f));
         }
 
+        if (Units.km) $('nearWords').textContent = 'Within 5 kilometers of the bridge';
         // ── The list ─────────────────────────────────────────────────────────
         const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
         const setText = (e, t) => { if (e.textContent !== t) e.textContent = t; };
         const HULL_SVG = c => '<svg class="hull ' + c + '" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>';
         const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], rows = new Map(), past = new Map(), fresh = new Map();
         const heard = t => { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); return s < 60 ? s + ' sec ago' : Math.floor(s / 60) + ' min ago'; };
-        const miText = s => { const m = kmToMiles(s.distance); return m.toFixed(m < 10 ? 1 : 0) + ' mi'; };
+        const miText = s => { return Units.far(kmToMiles(s.distance)); };
         const fmtDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Detroit', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
         function makeRow(mmsi) {
@@ -597,9 +604,9 @@
             setText(r.mi, miText(s)); setText(r.eta, s.distance < 5 && moving(s) && !eta ? 'at the bridge' : eta ? 'about ' + eta : closing(s) ? 'to the bridge' : 'from the bridge'); r.eta.className = eta ? 'soon' : '';
             const open = picked === s.mmsi; r.box.classList.toggle('open', open); r.b.setAttribute('aria-expanded', open);
             if (!open) { if (r.more) { r.more.remove(); r.more = null; } return; }
-            if (!r.more) { r.more = el('div', 'more'); r.thru = el('p', 'thru', 'Her route goes through the Straits'); r.dl = el('dl'); r.past = el('div', 'past'); r.more.append(r.thru, r.dl, r.past); r.box.append(r.more); r.dd = {}; showPast(r, s.name); }
+            if (!r.more) { r.more = el('div', 'more'); r.thru = el('p', 'thru', 'Her route goes through the Straits'); r.dl = el('dl'); r.past = el('div', 'past'); r.acts = el('div', 'more-acts'); r.acts.append(Alerts.button(s.name, 'share-b'), Share.button('Share ' + s.name, () => Share.ship(s.name))); r.more.append(r.thru, r.dl, r.acts, r.past); r.box.append(r.more); r.dd = {}; showPast(r, s.name); }
             r.thru.hidden = !goesThruBridge(s);
-            const facts = { Going: st.destination ? 'to ' + st.destination : null, Type: s.type === 'Vessel' ? null : s.type, Size: st.length && st.width ? st.length + ' × ' + st.width + ' ft' : null, Heading: moving(s) ? POINTS[Math.round(s.course / 45) % 8] + ', ' + Math.round(s.course) + '°' : null, Distance: kmToMiles(s.distance).toFixed(1) + ' mi (' + s.distance.toFixed(1) + ' km) from the bridge', Heard: heard(s.lastUpdate) };
+            const facts = { Going: st.destination ? 'to ' + st.destination : null, Type: s.type === 'Vessel' ? null : s.type, Size: st.length && st.width ? Units.long(st.length).replace(/ .*/, '') + ' × ' + Units.long(st.width) : null, Heading: moving(s) ? POINTS[Math.round(s.course / 45) % 8] + ', ' + Math.round(s.course) + '°' : null, Distance: Units.far(kmToMiles(s.distance), 1) + ' from the bridge', Heard: heard(s.lastUpdate) };
             for (const f in facts) { let d = r.dd[f]; if (!facts[f]) { if (d) { d.previousSibling.remove(); d.remove(); delete r.dd[f]; } continue; } if (!d) { d = r.dd[f] = el('dd'); const after = Object.keys(facts).slice(Object.keys(facts).indexOf(f) + 1).map(x => r.dd[x]).find(Boolean); const t = el('dt', null, f); if (after) after.previousSibling.before(t, d); else r.dl.append(t, d); } setText(d, facts[f]); }
         }
         // Her history from the pass log: the newest picture and how often she has come by

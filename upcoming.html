@@ -10,6 +10,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Upcoming Ships — Mackinac Tracker</title>
 <meta name="description" content="The ships our antenna hears heading for the Mackinac Bridge right now, with live arrival estimates that update by themselves.">
+<!-- preview -->
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="Upcoming ships at the Mackinac Bridge"><meta property="og:description" content="Which ships are heading for the bridge right now, and when they get there."><meta property="og:url" content="https://ships.shadowofthebridge.com/upcoming"><meta property="og:image" content="https://ships.shadowofthebridge.com/brand/share-upcoming.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Upcoming ships at the Mackinac Bridge"><meta name="twitter:card" content="summary_large_image">
+<!-- /preview -->
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
 <link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
@@ -19,16 +23,19 @@
   .head { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,34rem); gap:1rem 4rem; align-items:end; padding:clamp(2rem,3.5vw,4rem) var(--gut) 0; } .head p { color:var(--soft); margin-bottom:.8rem; }
   #view { padding:clamp(2.5rem,4vw,4.5rem) var(--gut) clamp(2.5rem,4vw,4.5rem); } .next { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.7rem 4rem; align-items:end; } .next h2 { grid-column:1/-1; font:600 1.05rem/1.3 Overpass,sans-serif; color:var(--soft); }
   .next a, .next .eta { font:800 clamp(2.8rem,1.4rem + 5vw,7rem)/.9 var(--sign); } .next .eta { text-align:right; color:var(--west); white-space:nowrap; } .next.east .eta { color:var(--east); } .next .dir, .next .clock { font-size:1.15rem; } .next .clock { text-align:right; color:var(--soft); }
+  .tell { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1rem; }
   .ship a { color:var(--text); text-decoration:none; overflow-wrap:anywhere; } .ship a:hover { text-decoration:underline; text-underline-offset:.09em; text-decoration-thickness:.04em; } .dir { font-weight:600; } .meta, .clock { color:var(--soft); } .dir .meta { font-weight:400; }
   .later { padding:clamp(3rem,5vw,5.5rem) var(--gut) 4.5rem; } .later .note { margin-top:0; } .rows:not(:empty) + .note { margin-top:3.5rem; } .rows { list-style:none; margin:0; padding:0; } .rows li { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,.8fr) minmax(0,1.35fr) auto; gap:.2rem 2rem; align-items:baseline; padding:1.15rem 0 1rem; border-top:1px solid var(--line); } .rows li:first-child { border-top:0; } .rows a, .rows .eta { font:800 1.9rem/1 var(--sign); } .rows .clock { min-width:9.5em; text-align:right; } .rows .meta { grid-column:1/-1; }
   .quiet { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:2.5rem 5rem; align-items:start; } .quiet .empty { padding:0; font-size:1.15rem; } .quiet .empty b { font-size:clamp(2.4rem,1.3rem + 3vw,4.6rem); line-height:.95; margin-bottom:1.1rem; text-wrap:balance; }
   .last { color:var(--soft); text-decoration:none; display:block; } .last img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; border-radius:6px; margin-bottom:.9rem; } .last b { font:800 2.2rem/1 var(--sign); display:block; color:var(--text); margin-bottom:.25rem; } .last:hover b { text-decoration:underline; text-underline-offset:4px; }
   @media (max-width:900px) { .head, .quiet { grid-template-columns:1fr; } .next { grid-template-columns:1fr; } .next .eta, .next .clock { text-align:left; } .next .eta { margin-top:.6rem; } .rows li { grid-template-columns:minmax(0,1fr) auto; } .rows a, .rows .eta { font-size:1.6rem; } .rows .eta, .rows .clock { text-align:right; } }
 </style>
+<link rel="stylesheet" href="/extras.css">
+<script src="/extras.js"></script>
 </head>
 <body>
 <header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
-  <nav class="site-nav" aria-label="Pages"><a href="/passages">Ships Under the Bridge</a><a href="/upcoming" aria-current="page">Upcoming</a><a href="/traffic">Traffic</a><a href="/map">Live map</a><a href="/3d">3D view</a><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming" aria-current="page">Upcoming</a><a href="/traffic" data-short="Traffic">Traffic</a><a href="/map" data-short="Map">Live map</a><a href="/3d" data-short="3D view">3D view</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
 <main>
   <div class="head"><h1>Upcoming Ships</h1>
     <p>Ships our own antenna can hear heading for the Mackinac Bridge right now, soonest first. Times are local (Eastern). Pick a ship to see every time she has passed.</p>
@@ -66,8 +73,8 @@ function card(s, first) {
   if (first) c.append(el('h2', null, 'Next at the bridge'));
   const a = el('a', null, s.name); a.href = '/passages?ship=' + encodeURIComponent(s.name);
   const dir = el('div', 'dir ' + (east ? 'e' : 'w'), east ? '→ Eastbound, toward Lake Huron' : '← Westbound, toward Lake Michigan');
-  const eta = el('div', 'eta', countdown(at)), when = el('div', 'clock', clock(at)), meta = el('div', 'meta', s.distanceMi + ' mi away at ' + s.speedKn + ' knots');
-  if (first) { dir.append(el('span', 'meta', ', ' + meta.textContent)); c.append(a, eta, dir, when); }
+  const eta = el('div', 'eta', countdown(at)), when = el('div', 'clock', clock(at)), meta = el('div', 'meta', Units.far(s.distanceMi) + ' away at ' + s.speedKn + ' knots');
+  if (first) { dir.append(el('span', 'meta', ', ' + meta.textContent)); const t = el('div', 'tell'); t.append(Alerts.button(''), Share.button('Share ' + s.name + ' coming to the bridge', () => Share.coming(s), 'btn')); c.append(a, eta, dir, when, t); }
   else c.append(a, eta, dir, when, meta);
   return c;
 }
@@ -85,6 +92,7 @@ function render() {
       if (last.photo) { const i = el('img'); i.src = last.photo; i.alt = last.name + ' passing the Mackinac Bridge'; i.onerror = () => i.remove(); l.append(i); }
       l.append(el('b', null, last.name), 'Last to pass, ', el('span', 'dir ' + (east ? 'e' : 'w'), east ? '→ eastbound' : '← westbound'), ', ' + fmtWeekday.format(last.at) + ' at ' + fmtTime.format(last.at)); q.append(l);
     }
+    const t = el('div', 'tell'); t.append(Alerts.button('')); e.append(t);
     v.replaceChildren(q); $('rows').replaceChildren();
     return;
   }

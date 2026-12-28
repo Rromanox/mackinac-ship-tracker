@@ -1,0 +1,21 @@
+{
+  "id": "/passages",
+  "name": "Ships Under the Mackinac Bridge",
+  "short_name": "Bridge Ships",
+  "description": "Live ships at the Mackinac Bridge: what is coming, what passed, the live cameras and the 3D view.",
+  "start_url": "/passages",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#071e2d",
+  "theme_color": "#071e2d",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/icon-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Upcoming ships", "url": "/upcoming" },
+    { "name": "Live map", "url": "/map" },
+    { "name": "3D view", "url": "/3d" }
+  ]
+}

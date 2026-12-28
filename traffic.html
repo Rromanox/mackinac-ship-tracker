@@ -10,6 +10,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Straits Traffic — Mackinac Tracker</title>
 <meta name="description" content="Every freighter that crossed under the Mackinac Bridge, counted by day, eastbound and westbound.">
+<!-- preview -->
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="Straits Traffic Report"><meta property="og:description" content="Every freighter that crossed under the Mackinac Bridge, day by day and hour by hour."><meta property="og:url" content="https://ships.shadowofthebridge.com/traffic"><meta property="og:image" content="https://ships.shadowofthebridge.com/brand/share-traffic.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Straits Traffic Report"><meta name="twitter:card" content="summary_large_image">
+<!-- /preview -->
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
 <link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
@@ -49,10 +53,12 @@
     .hull { width:1.35rem; height:.62rem; margin-left:-.675rem; } .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } .regulars { grid-template-columns:repeat(2,minmax(0,1fr)); } .clock b { font-size:.8rem; } .clock { gap:2px; height:13rem; } .clock-x { font-size:.85rem; }
   }
 </style>
+<link rel="stylesheet" href="/extras.css">
+<script src="/extras.js"></script>
 </head>
 <body>
 <header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
-  <nav class="site-nav" aria-label="Pages"><a href="/passages">Ships Under the Bridge</a><a href="/upcoming">Upcoming</a><a href="/traffic" aria-current="page">Traffic</a><a href="/map">Live map</a><a href="/3d">3D view</a><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic" aria-current="page">Traffic</a><a href="/map" data-short="Map">Live map</a><a href="/3d" data-short="3D view">3D view</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
 <main>
   <div class="head"><h1>Straits Traffic Report</h1>
     <p class="soft">Every freighter that crossed under the Mackinac Bridge, counted by day. Times are local (Eastern). Pick a day to see the ships. Pictures and the full history by month are on <a href="/passages">Ships Under the Bridge</a>.</p></div>

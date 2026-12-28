@@ -11,9 +11,9 @@
   function words(c) {
     const box = $('wx'); if (!box) return; if (!c) { box.hidden = true; return; }
     const mph = Math.round(c.wind_speed_10m), gust = Math.round(c.wind_gusts_10m || 0), t = Math.round(c.temperature_2m), chill = t <= 50 && mph >= 4 ? Math.round(35.74 + .6215 * t - 35.75 * mph ** .16 + .4275 * t * mph ** .16) : t;
-    $('wxTemp').textContent = t + '°'; $('wxSky').textContent = CODES.find(k => c.weather_code <= k[0])?.[1] || '';
-    $('wxWind').textContent = mph < 2 ? 'No wind' : `Wind ${mph} mph from the ${FROM[Math.round(c.wind_direction_10m / 45) % 8]}` ;
-    $('wxFeel').textContent = [chill <= t - 3 ? `Feels like ${chill}°` : '', gust >= mph + 8 && !test ? `gusts to ${gust}` : ''].filter(Boolean).join(', ').replace(/^g/, 'G');
+    $('wxTemp').textContent = Units.deg(t) + '°'; $('wxSky').textContent = CODES.find(k => c.weather_code <= k[0])?.[1] || '';
+    $('wxWind').textContent = mph < 2 ? 'No wind' : `Wind ${Units.wind(mph)} ${Units.windSign} from the ${FROM[Math.round(c.wind_direction_10m / 45) % 8]}` ;
+    $('wxFeel').textContent = [chill <= t - 3 ? `Feels like ${Units.deg(chill)}°` : '', gust >= mph + 8 && !test ? `gusts to ${Units.wind(gust)}` : ''].filter(Boolean).join(', ').replace(/^g/, 'G');
     $('wxTry').hidden = !test; box.hidden = false;
   }
   let report = null; const first = read().then(c => report = c, () => null); window.sky = { now: first }; first.then(words);
