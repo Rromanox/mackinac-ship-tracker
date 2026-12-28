@@ -1,6 +1,7 @@
 // The Mackinac Bridge from its real dimensions. Local frame: x = across (east), y = up, z = -u, where u runs north along the deck.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { traffic } from './cars.js';
 import { AXIS, Beams, U, bounce, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
 
 export const TOWER = 579.12, BENT = 1127.76, ANCHOR = 1262;           // metres from midspan (3,800 ft main span, 1,800 ft side spans)
@@ -127,15 +128,8 @@ export function buildBridge() {
   for (const u of [...S_PIERS, ...N_PIERS]) if (deckY(u) > 14) for (const x of [-1, 1]) L.push({ p: [x * 10.5 + drift(u), 5, -u], c: C.red, r: .25, k: .7 });
   g.add(poles.build(thin(new THREE.MeshStandardMaterial({ color: 0x9aa3a6, roughness: .5, metalness: .4 }), .15), { cast: false }), lights(L));
 
-  // ── Traffic: for looks only, not live data ──
-  const cars = [], NC = 46, cr = rng(21); for (let i = 0; i < NC; i++) cars.push({ dir: i % 2 ? 1 : -1, s: cr() * (NORTH - SOUTH), v: 17 + cr() * 4, lane: cr() < .75 ? 5.7 : 2.3, truck: cr() < .16 });
-  const cm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshStandardMaterial({ roughness: .4 }), NC);
-  cars.forEach((c, i) => cm.setColorAt(i, new THREE.Color([0xd9dde0, 0x22262b, 0x8a1f1f, 0x274a78, 0x9aa0a5, 0xf2f2ef][i % 6]))); cm.castShadow = true; cm.frustumCulled = false;
-  const cl = lights(cars.flatMap(() => [{ p: [0, 0, 0], c: 0xfff4dc, r: .5, k: 2 }, { p: [0, 0, 0], c: 0xff1a10, r: .35, k: .9 }])); g.add(cm, cl);
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), zA = new THREE.Vector3(0, 0, 1);
-  g.userData.update = dt => { const lp = cl.geometry.attributes.position; cars.forEach((c, i) => { c.s = (c.s + c.v * dt) % (NORTH - SOUTH); if (c.s < 0) c.s += NORTH - SOUTH; const u = c.dir > 0 ? SOUTH + c.s : NORTH - c.s, x = c.dir * c.lane, len = c.truck ? 16 : 4.7, h = c.truck ? 3.8 : 1.55;
-      a.copy(onDeck(u, x, .12)); b.copy(onDeck(u + c.dir, x, .12)).sub(a).normalize(); q.setFromUnitVectors(zA, b); M.compose(a, q, sc.set(c.truck ? 2.5 : 1.9, h, len)); cm.setMatrixAt(i, M);
-      lp.setXYZ(i * 2, a.x + b.x * len / 2, a.y + .8, a.z + b.z * (len / 2 + .3)); lp.setXYZ(i * 2 + 1, a.x, a.y + .9, a.z - b.z * (len / 2 + .3)); }); cm.instanceMatrix.needsUpdate = true; lp.needsUpdate = true; };
-  g.userData.update(0); return g;
+  // ── Traffic: for looks only, not live data (cars.js) ──
+  const cars = traffic({ from: SOUTH, to: NORTH, onDeck }); g.add(cars); g.userData.update = cars.userData.update; g.userData.cars = cars.userData.cars;
+  return g;
 }
 const LAMP_STEP = 52;

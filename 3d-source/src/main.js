@@ -189,7 +189,7 @@ function pace(ms) { if (ms > 250 || document.hidden || fixed) return; ftSum += m
 
 let prev = performance.now(), sec = 0;
 function frame(t) { const raw = t - prev; prev = t; const dt = clamp(raw / 1000, 0, .1); pace(raw); tick(dt); }
-function tick(dt) { U.uTime.value += dt; const now = Date.now(); if (state.mode === 'replay') stepReplay(dt); const A = active(); for (const s of A) s.update(now, dt, U.uTime.value, env.wx.wind); bridge.userData.update(dt); moveCamera(dt);
+function tick(dt) { U.uTime.value += dt; const now = Date.now(); if (state.mode === 'replay') stepReplay(dt); const A = active(); for (const s of A) s.update(now, dt, U.uTime.value, env.wx.wind); bridge.userData.update(dt, look && state.view === 'drive' ? -2700 + drive % 4900 : null); moveCamera(dt);
   const d = skyTime(), focus = controls.target, dist = camera.position.distanceTo(focus); U.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height; env.fu.uH.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   const mo = parts(d); U.uGreen.value = smooth(4.2, 5.4, mo.month + mo.day / 31) * (1 - smooth(10.2, 11.2, mo.month + mo.day / 31)); U.uSnow.value = lerp(U.uSnow.value, ground, 1 - Math.exp(-dt));
   const f2 = look ? camera.position.clone().lerp(focus, clamp(900 / Math.max(dist, 1))) : focus; env.update(d, dt, f2, look ? 1500 : dist); bloom.luminanceMaterial.threshold = 1.15 / env.exposure; bloom.luminanceMaterial.smoothing = .5 / env.exposure; bloom.intensity = lerp(.32, .85, env.night);
