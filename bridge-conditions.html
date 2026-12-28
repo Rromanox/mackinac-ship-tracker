@@ -4,28 +4,28 @@
   Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
   Proprietary and confidential -- see LICENSE.
 -->
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bridge Conditions — Mackinac Tracker</title>
 <style>
-  :root { --bg:#0b0f14; --card:#121821; --line:#1f2937; --text:#e7edf4; --muted:#8aa0b6; --accent:#4ea3ff; }
+  :root { --bg:#0b0f14; --card:#121821; --line:#2a4562; --text:#e7edf4; --muted:#a9bccd; --accent:#7cc9ea; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; padding:22px; }
   h1 { font-size:1.35rem; margin:0 0 2px; }
   .sub { color:var(--muted); font-size:.88rem; margin-bottom:18px; max-width:900px; line-height:1.45; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; max-width:900px; margin-bottom:18px; }
   .lvl { display:inline-block; font-size:.74rem; font-weight:800; padding:4px 11px; border-radius:20px; letter-spacing:.4px; }
-  .l1 { background:rgba(63,191,121,.16); color:#3fbf79; }
+  .l1 { background:rgba(75,203,151,.16); color:#4bcb97; }
   .l2 { background:rgba(255,209,63,.16); color:#ffd23f; }
   .l3 { background:rgba(255,150,60,.18); color:#ff963c; }
-  .l4 { background:rgba(255,80,80,.18); color:#ff6b6b; }
+  .l4 { background:rgba(255,80,80,.18); color:#f0736b; }
   .status { font-size:1.35rem; font-weight:800; margin:10px 0 4px; }
   .posted { color:var(--muted); font-size:.85rem; }
-  .para { color:#cdd6e0; font-size:.92rem; line-height:1.55; margin:10px 0 0; }
+  .para { color:#dfe8f0; font-size:.92rem; line-height:1.55; margin:10px 0 0; }
   .meta { color:var(--muted); font-size:.78rem; margin-top:12px; }
-  .meta.err { color:#ff6b6b; }
+  .meta.err { color:#f0736b; }
   h2 { font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 10px; font-weight:700; }
   table { width:100%; border-collapse:collapse; }
   th,td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; font-size:.88rem; }
@@ -36,8 +36,15 @@
   .note { color:var(--muted); font-size:.78rem; max-width:900px; line-height:1.5; }
   a { color:var(--accent); }
 </style>
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/owner.css">
 </head>
-<body>
+<body class="bridge">
+<header class="top-bar"><a class="brand" href="/menu"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Owner pages"><a href="/menu">Control panel</a><a href="/tracker">PTZ tracker</a><a href="/ptz-log">Camera</a><a href="/range-log">Antenna</a><a href="/bridge-conditions" aria-current="page">Bridge</a><a href="/narrations">Narration</a><a href="/macki">Macki</a><a href="/missing-facts">Missing facts</a><a href="/passages">Public site</a></nav></header>
   <h1>Bridge Conditions</h1>
   <div class="sub">The Mackinac Bridge Authority's official condition report, checked every 5 minutes. Every change is saved below, so we can see what wind advisories, escorts and closures actually look like before deciding how the stream uses them. Not shown on stream yet.</div>
 
@@ -79,7 +86,7 @@
     var h = d.history || [];
     document.getElementById('rows').innerHTML = h.length ? h.map(function(r){
       return '<tr><td class="when">' + esc(fmt(r.at)) + '</td><td><span class="' + lvlClass(r.level) + '">' + r.level + '</span></td>' +
-        '<td>' + esc(r.status) + '<div class="detail">' + esc((r.paragraphs||[]).join(' · ')) + (r.posted ? '<br>posted ' + esc(r.posted) : '') + '</div></td></tr>';
+        '<td>' + esc(r.status) + '<div class="detail">' + esc((r.paragraphs||[]).join(', ')) + (r.posted ? '<br>posted ' + esc(r.posted) : '') + '</div></td></tr>';
     }).join('') : '<tr><td colspan="3" class="empty">No changes recorded yet.</td></tr>';
   }
   function load(){ fetch(HTTP_BASE + '/api/bridge-conditions').then(function(r){ return r.json(); }).then(render).catch(function(){}); }

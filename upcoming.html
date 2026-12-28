@@ -10,48 +10,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Upcoming Ships — Mackinac Tracker</title>
 <meta name="description" content="The ships our antenna hears heading for the Mackinac Bridge right now, with live arrival estimates that update by themselves.">
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
 <style>
-  :root { --bg:#0b0f14; --card:#121821; --line:#1f2937; --text:#e7edf4; --muted:#8aa0b6; --accent:#4ea3ff; --east:#3fbf79; --west:#ffb84e; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; padding:22px 16px; }
-  .wrap { max-width:1040px; margin:0 auto; }
-  h1 { font-size:1.45rem; margin:0 0 4px; }
-  .sub { color:var(--muted); font-size:.9rem; margin-bottom:14px; line-height:1.5; }
-  .site-nav { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 16px; }
-  .site-nav a { color:var(--muted); text-decoration:none; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); }
-  .site-nav a:hover { color:var(--text); border-color:#334155; }
-  .site-nav a[aria-current] { color:var(--text); border-color:var(--accent); }
-  .status { color:var(--muted); font-size:.8rem; margin-bottom:16px; display:flex; align-items:center; gap:7px; }
-  .status i { width:8px; height:8px; border-radius:50%; background:var(--east); flex:none; }
-  .status.bad i { background:var(--west); }
-  .e { color:var(--east); } .w { color:var(--west); }
-  .ship { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:13px 15px; display:flex; flex-direction:column; gap:6px; min-width:0; }
-  .ship a { color:var(--text); font-weight:700; font-size:1rem; text-decoration:none; overflow-wrap:anywhere; }
-  .ship a:hover { color:var(--accent); text-decoration:underline; }
-  .ship .dir { font-size:.83rem; font-weight:700; }
-  .ship .eta { font-size:1.2rem; font-weight:800; line-height:1.2; }
-  .ship .eta small { display:block; color:var(--muted); font-size:.82rem; font-weight:400; margin-top:2px; }
-  .ship .meta { color:var(--muted); font-size:.82rem; font-variant-numeric:tabular-nums; }
-  .next { padding:18px 20px; border-color:var(--accent); margin-bottom:12px; }
-  .next .label { color:var(--muted); font-size:.74rem; text-transform:uppercase; letter-spacing:.5px; }
-  .next a { font-size:1.4rem; }
-  .next .eta { font-size:1.9rem; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
-  .empty { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px 20px; color:var(--muted); line-height:1.55; }
-  .empty b { display:block; color:var(--text); font-size:1.05rem; margin-bottom:4px; }
-  .empty a { color:var(--accent); }
-  .note { color:var(--muted); font-size:.78rem; margin-top:22px; line-height:1.55; }
+  /* What is coming fills the top; the chart shows where; the rest of the queue is a light timetable */
+  .head { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,34rem); gap:1rem 4rem; align-items:end; padding:clamp(2rem,3.5vw,4rem) var(--gut) 0; } .head p { color:var(--soft); margin-bottom:.8rem; }
+  #view { padding:clamp(2.5rem,4vw,4.5rem) var(--gut) clamp(2.5rem,4vw,4.5rem); } .next { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.7rem 4rem; align-items:end; } .next h2 { grid-column:1/-1; font:600 1.05rem/1.3 Overpass,sans-serif; color:var(--soft); }
+  .next a, .next .eta { font:800 clamp(2.8rem,1.4rem + 5vw,7rem)/.9 var(--sign); } .next .eta { text-align:right; color:var(--west); white-space:nowrap; } .next.east .eta { color:var(--east); } .next .dir, .next .clock { font-size:1.15rem; } .next .clock { text-align:right; color:var(--soft); }
+  .ship a { color:var(--text); text-decoration:none; overflow-wrap:anywhere; } .ship a:hover { text-decoration:underline; text-underline-offset:.09em; text-decoration-thickness:.04em; } .dir { font-weight:600; } .meta, .clock { color:var(--soft); } .dir .meta { font-weight:400; }
+  .later { padding:clamp(3rem,5vw,5.5rem) var(--gut) 4.5rem; } .later .note { margin-top:0; } .rows:not(:empty) + .note { margin-top:3.5rem; } .rows { list-style:none; margin:0; padding:0; } .rows li { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,.8fr) minmax(0,1.35fr) auto; gap:.2rem 2rem; align-items:baseline; padding:1.15rem 0 1rem; border-top:1px solid var(--line); } .rows li:first-child { border-top:0; } .rows a, .rows .eta { font:800 1.9rem/1 var(--sign); } .rows .clock { min-width:9.5em; text-align:right; } .rows .meta { grid-column:1/-1; }
+  .quiet { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:2.5rem 5rem; align-items:start; } .quiet .empty { padding:0; font-size:1.15rem; } .quiet .empty b { font-size:clamp(2.4rem,1.3rem + 3vw,4.6rem); line-height:.95; margin-bottom:1.1rem; text-wrap:balance; }
+  .last { color:var(--soft); text-decoration:none; display:block; } .last img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; border-radius:6px; margin-bottom:.9rem; } .last b { font:800 2.2rem/1 var(--sign); display:block; color:var(--text); margin-bottom:.25rem; } .last:hover b { text-decoration:underline; text-underline-offset:4px; }
+  @media (max-width:900px) { .head, .quiet { grid-template-columns:1fr; } .next { grid-template-columns:1fr; } .next .eta, .next .clock { text-align:left; } .next .eta { margin-top:.6rem; } .rows li { grid-template-columns:minmax(0,1fr) auto; } .rows a, .rows .eta { font-size:1.6rem; } .rows .eta, .rows .clock { text-align:right; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <nav class="site-nav" aria-label="Pages"><a href="/passages">Ships Under the Bridge</a><a href="/upcoming" aria-current="page">Upcoming</a><a href="/traffic">Traffic</a><a href="/map">Live map</a><a href="/passages#stay">Book a room</a></nav>
-  <h1>Upcoming Ships</h1>
-  <div class="sub">Ships our own antenna can hear heading for the Mackinac Bridge right now, soonest first. Times are local (Eastern). Tap a ship to see every time she has passed.</div>
-  <div class="status" id="status"><i aria-hidden="true"></i><span id="statusText">Loading…</span></div>
+<header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages">Ships Under the Bridge</a><a href="/upcoming" aria-current="page">Upcoming</a><a href="/traffic">Traffic</a><a href="/map">Live map</a><a href="/3d">3D view</a><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+<main>
+  <div class="head"><h1>Upcoming Ships</h1>
+    <p>Ships our own antenna can hear heading for the Mackinac Bridge right now, soonest first. Times are local (Eastern). Pick a ship to see every time she has passed.</p>
+    <div class="status" id="status"><i aria-hidden="true"></i><span id="statusText">Loading…</span></div></div>
   <div id="view"></div>
-  <div class="note">Arrival times are estimates from each ship's current speed and straight-line distance to the bridge, so they shift as she moves. A ship can also slow down, anchor or stop at a port before reaching the bridge. Ships appear here once our antenna at the Straits picks them up. This page updates by itself.</div>
-</div>
+  <section class="straits" id="straits" aria-label="Ships near the bridge now"></section>
+  <section class="later log-side" aria-label="After that"><ul class="rows" id="rows"></ul>
+  <div class="note">Arrival times are estimates from each ship's current speed and straight-line distance to the bridge, so they shift as she moves. A ship can also slow down, anchor or stop at a port before reaching the bridge. Ships appear here once our antenna at the Straits picks them up. This page updates by itself.</div></section>
+</main>
 
 <script>
 const TZ = 'America/Detroit', REFRESH_MS = 30000;
@@ -76,33 +62,39 @@ function clock(at) {
 }
 function card(s, first) {
   const east = s.direction === 'eastbound', at = new Date(s.etaAt).getTime();
-  const c = el('article', 'ship' + (first ? ' next' : ''));
-  if (first) c.append(el('div', 'label', 'Next at the bridge'));
-  const a = el('a', null, s.name); a.href = '/passages?ship=' + encodeURIComponent(s.name); c.append(a);
-  c.append(el('div', 'dir ' + (east ? 'e' : 'w'), east ? '→ Eastbound, toward Lake Huron' : '← Westbound, toward Lake Michigan'));
-  const eta = el('div', 'eta', countdown(at)); eta.append(el('small', null, clock(at))); c.append(eta);
-  c.append(el('div', 'meta', s.distanceMi + ' mi away · ' + s.speedKn + ' kn'));
+  const c = el(first ? 'article' : 'li', 'ship' + (first ? ' next ' + (east ? 'east' : 'west') : ''));
+  if (first) c.append(el('h2', null, 'Next at the bridge'));
+  const a = el('a', null, s.name); a.href = '/passages?ship=' + encodeURIComponent(s.name);
+  const dir = el('div', 'dir ' + (east ? 'e' : 'w'), east ? '→ Eastbound, toward Lake Huron' : '← Westbound, toward Lake Michigan');
+  const eta = el('div', 'eta', countdown(at)), when = el('div', 'clock', clock(at)), meta = el('div', 'meta', s.distanceMi + ' mi away at ' + s.speedKn + ' knots');
+  if (first) { dir.append(el('span', 'meta', ', ' + meta.textContent)); c.append(a, eta, dir, when); }
+  else c.append(a, eta, dir, when, meta);
   return c;
 }
+let last = null;   // the newest pass, shown while nothing is on the way
+async function loadLast() { try { const r = await fetch('/api/passages'); if (r.ok) { last = ((await r.json()).passes || [])[0] || null; render(); } } catch (e) { /* the page works without it */ } }
 function render() {
   const v = $('view');
   if (ships === null) return;
   if (!ships.length) {
-    const e = el('div', 'empty'); e.append(el('b', null, 'No ships heading for the bridge right now'));
+    const q = el('div', 'quiet'), e = el('div', 'empty'); e.append(el('b', null, 'No ships heading for the bridge right now'));
     e.append('Check back soon, ships appear here when our antenna picks them up. Meanwhile, see ');
-    const a = el('a', null, 'the ships that already passed'); a.href = '/passages'; e.append(a, '.');
-    v.replaceChildren(e);
+    const a = el('a', null, 'the ships that already passed'); a.href = '/passages'; e.append(a, '.'); q.append(e);
+    if (last) {
+      const l = el('a', 'last'); l.href = '/passages?ship=' + encodeURIComponent(last.name); const east = last.direction === 'eastbound';
+      if (last.photo) { const i = el('img'); i.src = last.photo; i.alt = last.name + ' passing the Mackinac Bridge'; i.onerror = () => i.remove(); l.append(i); }
+      l.append(el('b', null, last.name), 'Last to pass, ', el('span', 'dir ' + (east ? 'e' : 'w'), east ? '→ eastbound' : '← westbound'), ', ' + fmtWeekday.format(last.at) + ' at ' + fmtTime.format(last.at)); q.append(l);
+    }
+    v.replaceChildren(q); $('rows').replaceChildren();
     return;
   }
-  const grid = el('div', 'grid');
-  ships.slice(1).forEach(s => grid.append(card(s, false)));
-  v.replaceChildren(card(ships[0], true), ...(ships.length > 1 ? [grid] : []));
+  v.replaceChildren(card(ships[0], true)); $('rows').replaceChildren(...ships.slice(1).map(s => card(s, false)));
 }
 function renderStatus() {
   const sec = updatedAt ? Math.round((Date.now() - updatedAt) / 1000) : null;
   $('status').classList.toggle('bad', failed);
   const n = ships ? ships.length : 0;
-  const count = !n ? '' : (n === 1 ? '1 ship on the way · ' : n + ' ships on the way · ');
+  const count = !n ? '' : (n === 1 ? '1 ship on the way. ' : n + ' ships on the way. ');
   if (failed && sec == null) $('statusText').textContent = 'Could not load the ships. Trying again…';
   else if (failed) $('statusText').textContent = 'Could not update, trying again. Last updated ' + clockAgo(sec);
   else if (sec != null) $('statusText').textContent = count + 'Updated ' + clockAgo(sec);
@@ -126,7 +118,9 @@ setInterval(() => { renderStatus(); }, 5000);
 setInterval(render, 30000 / 2);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 load();
+loadLast(); setInterval(loadLast, 300000);
 </script>
+<script src="/straits.js" defer></script>
 <script src="/site.js" defer></script>
 </body>
 </html>

@@ -54,6 +54,15 @@ Open `index.html` in your browser — it auto-detects localhost and connects to 
 | `GET` | `/api/ships/recent?limit=10` | Last N ships that passed the bridge |
 | `POST` | `/api/ships/:mmsi/passed` | Mark a ship as having passed (called by frontend) |
 
+## The site's pages
+
+- Public pages: `/passages`, `/upcoming`, `/traffic`, `/map` and `/3d`. The HTML files sit next to `server.js`; what they share is in `site/` (`site.css`, the opening flight in `open/`, map pictures in `bed/`)
+- `site/livecam.js` is the live player. YouTube picks the quality from the player's size, so it is laid out at full HD and drawn smaller
+- The membership price and level are written in `passages.html` (`.crew`); change them there if they change
+- The 3D view is built from `3d-source/`: run `npm install` there once, then `npx vite build --outDir ../site/3d --emptyOutDir`
+- `site-weather.mjs` gives `/api/weather` (sky from nearby airports, wind and temperature from Open-Meteo)
+- `pass-tracks.js` saves the path of every ship that passes (collection `pass_tracks`), which the 3D replays follow
+
 ## Deployment (Render.com)
 
 1. Push to GitHub

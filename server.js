@@ -172,6 +172,41 @@ app.get('/owner/signout', (req, res) => {
 // Ship flag pictures for the banners (flags/<iso>.png, from flagcdn.com), so overlays don't depend on an outside site
 app.use('/flags', express.static(path.join(__dirname, 'flags'), { maxAge: '30d' }));
 
+// ── Shared files of the public site (folder `site/`) and the 3D view ──
+// Code files are checked for changes on every visit; pictures and videos are kept by browsers for a week.
+// The 3D view is built from `3d-source/` into `site/3d/` (see README).
+const SITE = path.join(__dirname, 'site');
+['site.css', 'owner.css', 'straits.js', 'flight.js', 'weather.js', 'livecam.js', 'bridge-map.js'].forEach(f =>
+  app.get('/' + f, (req, res) => res.sendFile(path.join(SITE, f))));
+['open', 'bed', 'brand'].forEach(d => app.use('/' + d, express.static(path.join(SITE, d), { maxAge: '7d', index: false })));
+app.get('/3d', (req, res) => res.sendFile(path.join(SITE, '3d', '3d.html')));
+app.use('/assets', express.static(path.join(SITE, '3d', 'assets'), { maxAge: '365d', immutable: true, index: false }));   // names change with every build
+['geo', 'sky'].forEach(d => app.use('/' + d, express.static(path.join(SITE, '3d', d), { maxAge: '1d', index: false })));
+
+// The weather at the bridge for the home page and the 3D view: wind and temperature from Open-Meteo, the sky from
+// nearby airports (site-weather.mjs). Asked at most every 10 minutes; if it fails, the last answer is used for 2 hours.
+const SITE_WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=45.815&longitude=-84.728&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,snow_depth,is_day&wind_speed_unit=mph&temperature_unit=fahrenheit';
+let siteWeather = { at: 0, asked: 0, body: null, busy: null };
+function readSiteWeather() {
+  if (siteWeather.busy) return siteWeather.busy;
+  siteWeather.asked = Date.now();
+  return siteWeather.busy = (async () => {
+    try {
+      const r = await fetch(SITE_WEATHER_URL, { signal: AbortSignal.timeout(12000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const raw = await r.text(), { withRealSky } = await import('./site-weather.mjs');
+      siteWeather.body = await withRealSky(raw).catch(() => raw); siteWeather.at = Date.now();
+    } catch (e) { console.error('🌤️ site weather:', e.message); }
+    siteWeather.busy = null;
+  })();
+}
+app.get('/api/weather', async (req, res) => {
+  const now = Date.now();
+  if (now - siteWeather.at > 10 * 60 * 1000 && now - siteWeather.asked > 60 * 1000 || siteWeather.busy) await readSiteWeather();
+  if (!siteWeather.body || Date.now() - siteWeather.at > 2 * 60 * 60 * 1000) return res.status(502).json({ error: 'no weather right now' });
+  res.set('Cache-Control', 'public, max-age=120').type('application/json').send(siteWeather.body);
+});
+
 // Serve the frontend
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));

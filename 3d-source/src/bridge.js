@@ -1,0 +1,141 @@
+// The Mackinac Bridge from its real dimensions. Local frame: x = across (east), y = up, z = -u, where u runs north along the deck.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { AXIS, Beams, U, bounce, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
+
+export const TOWER = 579.12, BENT = 1127.76, ANCHOR = 1262;           // metres from midspan (3,800 ft main span, 1,800 ft side spans)
+export const TOWER_H = 168, DECK_MID = 60.7, SOUTH = -3187, NORTH = 2399;  // 552 ft towers, roadway 199 ft up at midspan, ends from OpenStreetMap
+const CABLE_X = 10.4, PANEL = 11.9;                                   // cables 68 ft apart, 39 ft panels
+export const deckY = u => { const a = Math.abs(u);
+  if (a <= TOWER) return DECK_MID - 5.2 * (a / TOWER) ** 2;
+  if (a <= 1290) return lerp(55.5, 43, (a - TOWER) / (1290 - TOWER));
+  return u < 0 ? lerp(43, 9, (a - 1290) / (-SOUTH - 1290)) : lerp(43, 11, (a - 1290) / (NORTH - 1290)); };
+export const cableY = u => { const a = Math.abs(u), top = TOWER_H - .6, low = DECK_MID + 2.6;
+  if (a <= TOWER) return low + (top - low) * (a / TOWER) ** 2;
+  if (a <= BENT) { const t = (a - TOWER) / (BENT - TOWER); return lerp(top, deckY(BENT) + .6, t) - 4 * 24 * t * (1 - t); }
+  return lerp(deckY(BENT) + .6, 33, (a - BENT) / (ANCHOR - BENT)); };
+const drift = u => u < -1290 ? -10 * (-u - 1290) / (-SOUTH - 1290) : u > 1290 ? -19 * (u - 1290) / (NORTH - 1290) : 0;  // the approaches bend a few metres west
+export const onDeck = (u, x = 0, dy = 0) => new THREE.Vector3(x + drift(u), deckY(u) + dy, -u);
+const half = u => Math.abs(u) < ANCHOR ? 9.6 : 7.6;
+const S_PIERS = [-1395, -1485, -1580, -1680, -1850, -2020, -2120, -2215, -2310, -2405, -2500, -2595, -2690, -2785, -2880, -2975, -3070, -3150];
+const N_PIERS = [1395, 1485, 1580, 1680, 1780, 1880, 1980, 2080, 2180, 2280, 2375];
+const depth = u => { const a = Math.abs(u); if (a < ANCHOR) return 11.6; let d = clamp((deckY(u) - 3) * .34, 3, 10.5); for (const p of [-1680, -1850, -2020]) d += 5.5 * Math.exp(-(((u - p) / 20) ** 2)); return d; };
+
+export function buildBridge() {
+  const g = new THREE.Group(); g.rotation.y = -AXIS; const R = rng(7);
+  const green = new THREE.MeshStandardMaterial({ color: 0x1f7354, roughness: .6 }); bounce(green);   // paint matched to the Freighter Cam's daylight pictures: green steel, golden ivory towers
+  const speck = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 170 + R() * 85 | 0; c.fillStyle = `rgba(${v},${v - 4},${v - 10},.22)`; c.fillRect(R() * w, R() * h, 1 + R() * 14, 1 + R() * 3); } for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(80,66,50,${.03 + R() * .08})`; c.fillRect(R() * w, 0, 1 + R() * 5, h * (.3 + R() * .7)); } });
+  speck.wrapS = speck.wrapT = THREE.RepeatWrapping;
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x9b958a, roughness: .92, map: speck });
+  concrete.onBeforeCompile = sh => {   // world-size texture, dark wet band at the waterline
+    sh.vertexShader = 'varying vec3 vP; varying vec3 vN0;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vP = (modelMatrix * vec4(position,1.)).xyz; vN0 = mat3(modelMatrix) * normal;');
+    sh.fragmentShader = 'varying vec3 vP; varying vec3 vN0;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec2 q = abs(vN0.y) > .7 ? vP.xz : vec2(abs(vN0.x) > abs(vN0.z) ? vP.z : vP.x, vP.y); diffuseColor.rgb *= texture2D(map, q / 17.).rgb * mix(1., texture2D(map, q / 61.).r, .8);
+      diffuseColor.rgb *= mix(.26, 1., smoothstep(1.2, 3.4, vP.y + 1.2 * texture2D(map, q / 23.).r));`);
+  };
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xdcc177, roughness: .62 });
+  ivory.onBeforeCompile = sh => {   // plate seams by day; floodlights from the deck and the piers by night
+    sh.uniforms.uLamp = U.uLamp;
+    sh.vertexShader = 'varying vec3 vP; varying vec3 vN0;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vP = position; vN0 = normal;');
+    sh.fragmentShader = 'uniform float uLamp; varying vec3 vP; varying vec3 vN0;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', 'float seam = smoothstep(.0,.05,abs(fract(vP.y / 6.1) - .5)); diffuseColor.rgb *= mix(.8, 1., seam);')
+      .replace('#include <emissivemap_fragment>', `float up = vP.y - 50.; float side = .35 + .65 * abs(vN0.z) + .25 * abs(vN0.x);
+        float f = up > 0. ? (1.0 * exp(-up / 34.) + .42 * exp(-pow((up - 60.) / 70., 2.))) : .05 * exp(up / 14.);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .56) * f * side * uLamp * .16;`);
+  };
+
+  bounce(ivory); bounce(concrete);
+
+  // ── Deck, trusses, hangers ──
+  const steel = new Beams(), laterals = new Beams(), hangers = new Beams(), poles = new Beams();
+  const panels = []; for (let u = SOUTH; u < NORTH - 1; u += PANEL) panels.push([u, Math.min(u + PANEL, NORTH)]);
+  const V = (u, x, y) => new THREE.Vector3(x + drift(u), y, -u);
+  const inBlock = u => Math.abs(u) > ANCHOR - 2 && Math.abs(u) < ANCHOR + 14;
+  panels.forEach(([a, b], i) => {
+    const wa = half(a), wb = half(b) === wa ? half(b) : wa, ta = deckY(a) - 1.5, tb = deckY(b) - 1.5, ba = ta - depth(a), bb = tb - depth(b), m = (a + b) / 2, tm = deckY(m) - 1.5, bm = tm - depth(m);
+    if (inBlock(a) && inBlock(b)) return;
+    for (const s of [-1, 1]) {
+      steel.add(V(a, s * wa, ta), V(b, s * wb, tb), 1.0, 1.1).add(V(a, s * wa, ba), V(b, s * wb, bb), 1.0, 1.1);
+      steel.add(V(a, s * wa, ta), V(a, s * wa, ba), .62);
+      // Warren web: down to the middle and up again on the approaches, single alternating diagonal on the suspended spans
+      if (Math.abs(m) < ANCHOR) steel.add(V(a, s * wa, i % 2 ? ta : ba), V(b, s * wb, i % 2 ? bb : tb), .7);
+      else steel.add(V(a, s * wa, ta), V(m, s * wa, bm), .62).add(V(m, s * wa, bm), V(b, s * wb, tb), .62);
+    }
+    steel.add(V(a, -wa, ta), V(a, wa, ta), .6, 1.5).add(V(a, -wa, ba), V(a, wa, ba), .5, .8);
+    laterals.add(V(a, -wa, ba), V(b, wb, bb), .4).add(V(a, wa, ba), V(b, -wb, bb), .4).add(V(a, -wa, ba), V(a, 0, ta), .4).add(V(a, wa, ba), V(a, 0, ta), .4);
+  });
+  g.add(steel.build(green), laterals.build(green, { cast: false }));
+  for (let u = -BENT + PANEL; u < BENT; u += PANEL) { const c = cableY(u), d = deckY(u) - 1.5; if (Math.abs(Math.abs(u) - TOWER) < 6 || c - d < 2) continue; for (const s of [-1, 1]) for (const o of [-.4, .4]) hangers.add(new THREE.Vector3(s * CABLE_X, c, -u + o), new THREE.Vector3(s * CABLE_X, d, -u + o), .11); }
+  g.add(hangers.build(thin(bounce(new THREE.MeshStandardMaterial({ color: 0x3f8468, roughness: .6 })), .11), { cast: false }));
+
+  // Roadway: one ribbon with a kerb profile, lane paint, and pools of lamp light after dark
+  const prof = w => [[-w, -1.5], [-w, 1.0], [-w + .35, 1.0], [-w + .35, .1], [w - .35, .1], [w - .35, 1.0], [w, 1.0], [w, -1.5]], pos = [], uv = [], idx = [], N = 420;
+  for (let i = 0; i <= N; i++) { const u = lerp(SOUTH - 12, NORTH + 12, i / N), p = prof(half(u) + .5); p.forEach(([x, y]) => { pos.push(x + drift(u), deckY(u) + y, -u); uv.push(x, u); }); if (i < N) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); const flat = rg.toNonIndexed(); flat.computeVertexNormals();
+  const road = new THREE.MeshStandardMaterial({ color: 0x3c4043, roughness: .9, side: THREE.DoubleSide });
+  road.onBeforeCompile = sh => { sh.uniforms.uLamp = U.uLamp;
+    sh.vertexShader = 'varying vec2 vR; varying float vUp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = uv; vUp = normal.y;');
+    sh.fragmentShader = 'uniform float uLamp; varying vec2 vR; varying float vUp;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      float ax = abs(vR.x), on = step(.9, abs(vUp)); float aa = fwidth(vR.x) + .02;
+      float dash = step(.6, fract(vR.y / 12.)) * (1. - smoothstep(.09, .09 + aa, abs(ax - 3.9))); float solid = 1. - smoothstep(.1, .1 + aa, abs(ax - .35));
+      diffuseColor.rgb = mix(vec3(.016,.17,.09), diffuseColor.rgb, on); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.75), dash * on * .8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.55,.08), solid * on * .8);`)
+      .replace('#include <emissivemap_fragment>', `float lz = (fract(vR.y / ${LAMP_STEP.toFixed(1)}) - .5) * ${LAMP_STEP.toFixed(1)}; float pool = exp(-lz * lz / 210.);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .8) * (.10 + .55 * pool) * uLamp * .16 * mix(.12, 1., on);`); };
+  bounce(road); const rm = new THREE.Mesh(flat, road); rm.castShadow = rm.receiveShadow = true; g.add(rm);
+
+  // ── Main cables ──
+  class Cable extends THREE.Curve { constructor(s) { super(); this.s = s; } getPoint(t, o = new THREE.Vector3()) { const u = lerp(-ANCHOR, ANCHOR, t); return o.set(this.s * CABLE_X, cableY(u), -u); } }
+  const cg = mergeGeometries([-1, 1].map(s => new THREE.TubeGeometry(new Cable(s), 340, .62, 6)));
+  const cable = new THREE.Mesh(cg, bounce(new THREE.MeshStandardMaterial({ color: 0x27704f, roughness: .55 }))); cable.castShadow = true; g.add(cable);
+
+  // ── Towers ──
+  const tg = [], piers = [];
+  const legX = y => lerp(12.7, CABLE_X, y / TOWER_H), legW = y => lerp(5.3, 3.9, y / TOWER_H), legD = y => lerp(9.4, 5.6, y / TOWER_H);
+  const taper = (y0, y1, s, kw, kd) => { const b = new THREE.BoxGeometry(1, 1, 1), p = b.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) > 0 ? y1 : y0; p.setXYZ(i, s * legX(y) + p.getX(i) * legW(y) * kw, y, p.getZ(i) * legD(y) * kd); } b.computeVertexNormals(); return b; };
+  const strut = (top, h, arch) => {   // box strut with a row of X panels and an arched underside
+    const w = legX(top) - legW(top) / 2 + .3, y0 = top - h, s = new THREE.Shape(); s.moveTo(-w, top); s.lineTo(w, top); s.lineTo(w, y0 - arch);
+    for (let i = 1; i < 12; i++) { const t = i / 12 * Math.PI; s.lineTo(w * Math.cos(t) * .97, y0 - arch + arch * Math.sin(t) ** .62); } s.lineTo(-w, y0 - arch); s.closePath();
+    const n = 3, m = .9, cw = (2 * w - 1.2) / n; for (let i = 0; i < n; i++) { const x0 = -w + .6 + i * cw + .35, x1 = x0 + cw - .7, a = y0 + m, b = top - m, cx = (x0 + x1) / 2, cy = (a + b) / 2, e = .55;
+      const tri = (p, q, r) => { const c = [(p[0] + q[0] + r[0]) / 3, (p[1] + q[1] + r[1]) / 3], k = 1 - e * .5, H = new THREE.Path(); [p, q, r].forEach((v, j) => { const x = c[0] + (v[0] - c[0]) * k, y = c[1] + (v[1] - c[1]) * k; j ? H.lineTo(x, y) : H.moveTo(x, y); }); H.closePath(); s.holes.push(H); };
+      tri([x0, a], [x1, a], [cx, cy]); tri([x0, b], [cx, cy], [x1, b]); tri([x0, a], [cx, cy], [x0, b]); tri([x1, a], [x1, b], [cx, cy]); }
+    const ex = new THREE.ExtrudeGeometry(s, { depth: 3.4, bevelEnabled: false }); ex.translate(0, 0, -1.7); return ex; };
+  const parts = () => { const a = []; for (const s of [-1, 1]) { a.push(taper(6, TOWER_H - 2, s, 1, .78), taper(6, TOWER_H - 5, s, .58, 1)); const cap = new THREE.BoxGeometry(5, 3.2, 7); cap.translate(s * CABLE_X, TOWER_H - .4, 0); const cap2 = new THREE.BoxGeometry(3, 1.6, 4.6); cap2.translate(s * CABLE_X, TOWER_H + 1.7, 0); const base = new THREE.BoxGeometry(7.4, 3.6, 12); base.translate(s * 12.7, 8.6, 0); a.push(cap, cap2, base); }
+    a.push(strut(166, 9.4, 5), strut(132, 9, 6), strut(95, 9.6, 7), strut(37, 8.4, 6.5)); return a.map(x => { x = x.index ? x.toNonIndexed() : x; x.deleteAttribute('uv'); x.computeVertexNormals(); return x; }); };
+  const one = mergeGeometries(parts());
+  for (const s of [-1, 1]) { const t = one.clone(); t.translate(0, 0, -s * TOWER); tg.push(t); for (const x of [-1, 1]) { const a = new THREE.CylinderGeometry(7.4, 7.8, 10, 40); a.translate(x * 12.7, 2.4, -s * TOWER); const b = new THREE.CylinderGeometry(8.8, 9.2, 4.6, 40); b.translate(x * 12.7, -.6, -s * TOWER); piers.push(a, b); } }
+  const tower = new THREE.Mesh(mergeGeometries(tg), ivory); tower.castShadow = tower.receiveShadow = true; g.add(tower);
+
+  // ── Concrete: anchor blocks, cable bents, approach piers ──
+  const box = (w, h, d, x, y, u) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x + drift(u), y, -u); return b; };
+  const prism = (pts, w, u, s) => { const sh = new THREE.Shape(pts.map(([a, y]) => new THREE.Vector2(a, y))), e = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); e.translate(0, 0, -w / 2); e.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2); e.translate(0, 0, -u); return e; };
+  for (const s of [-1, 1]) {
+    piers.push(prism([[0, -4], [13, -4], [13, deckY(ANCHOR) + .2], [0, deckY(ANCHOR) + .2]], 27, s * ANCHOR, s), prism([[13, -4], [46, -4], [44, 27], [38, 30.5], [13, 30.5]], 25, s * ANCHOR, s), prism([[-3, -4], [49, -4], [49, 3.4], [-3, 3.4]], 30, s * ANCHOR, s));
+    const top = deckY(BENT) - 1.5 - 11.6 - .6; for (const x of [-1, 1]) piers.push(box(5, top + 4, 6, x * 11.5, top / 2 - 2, s * BENT), box(7.5, 5.5, 9, x * 11.5, .3, s * BENT)); piers.push(box(29, 4.6, 6.4, 0, top - 2.3, s * BENT));
+  }
+  for (const u of [...S_PIERS, ...N_PIERS]) { const top = deckY(u) - 1.5 - depth(u) - .5; if (top < 3) { piers.push(box(18, 5, 5, 0, top - 2.5, u)); continue; }
+    const h = Math.min(6.5, top * .35), sh = new THREE.Shape(); sh.moveTo(-10, top); sh.lineTo(10, top); sh.lineTo(10, top - h * .42); sh.lineTo(4.6, top - h); sh.lineTo(5.2, -4); sh.lineTo(-5.2, -4); sh.lineTo(-4.6, top - h); sh.lineTo(-10, top - h * .42); sh.closePath();
+    const e = new THREE.ExtrudeGeometry(sh, { depth: 5, bevelEnabled: false }); e.translate(drift(u), 0, -u - 2.5); piers.push(e, box(14, 5, 9, 0, .2, u)); }
+  const pg = mergeGeometries(piers.map(x => { x = x.index ? x.toNonIndexed() : x; x.deleteAttribute('uv'); x.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(x.attributes.position.count * 2), 2)); return x; }));
+  const pm = new THREE.Mesh(pg, concrete); pm.castShadow = pm.receiveShadow = true; g.add(pm);
+
+  // ── Lamps ──
+  const L = [], C = { amber: 0xffa63d, red: 0xff2a22, cyan: 0x39d3ff }, cyc = [C.amber, C.red, C.cyan];
+  for (let u = SOUTH + 30; u < NORTH; u += LAMP_STEP) { const v = Math.floor(u / LAMP_STEP) * LAMP_STEP + LAMP_STEP / 2; for (const s of [-1, 1]) { const b = V(v, s * (half(v) + .2), deckY(v) + .8), t = b.clone().setY(b.y + 8), a = V(v, s * (half(v) - 2.6), deckY(v) + 10); poles.add(b, t, .16).add(t, a, .13); L.push({ p: a, c: 0xfff0d2, r: .42, k: 1.5 }); } }
+  let k = 0; for (let u = -BENT + 20; u < BENT; u += 34) { if (Math.abs(Math.abs(u) - TOWER) < 14) continue; k++; for (const s of [-1, 1]) L.push({ p: [s * CABLE_X, cableY(u) + 1, -u], c: cyc[(k + (s > 0 ? 1 : 0)) % 3], r: .5, k: 1.25 }); }
+  for (const s of [-1, 1]) for (const x of [-1, 1]) { L.push({ p: [x * CABLE_X, TOWER_H + 4, -s * TOWER], c: 0xff2318, r: .8, k: 2.2, blink: 2.4 }, { p: [x * 21, 6, -s * TOWER], c: C.red, r: .3, k: .9 }); }
+  L.push({ p: [-10, deckY(0) - 14, 0], c: 0x34ff7a, r: .4, k: 1.5 }, { p: [10, deckY(0) - 14, 0], c: 0x34ff7a, r: .4, k: 1.5 });   // green lights mark the middle of the channel
+  for (const u of [...S_PIERS, ...N_PIERS]) if (deckY(u) > 14) for (const x of [-1, 1]) L.push({ p: [x * 10.5 + drift(u), 5, -u], c: C.red, r: .25, k: .7 });
+  g.add(poles.build(thin(new THREE.MeshStandardMaterial({ color: 0x9aa3a6, roughness: .5, metalness: .4 }), .15), { cast: false }), lights(L));
+
+  // ── Traffic: for looks only, not live data ──
+  const cars = [], NC = 46, cr = rng(21); for (let i = 0; i < NC; i++) cars.push({ dir: i % 2 ? 1 : -1, s: cr() * (NORTH - SOUTH), v: 17 + cr() * 4, lane: cr() < .75 ? 5.7 : 2.3, truck: cr() < .16 });
+  const cm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshStandardMaterial({ roughness: .4 }), NC);
+  cars.forEach((c, i) => cm.setColorAt(i, new THREE.Color([0xd9dde0, 0x22262b, 0x8a1f1f, 0x274a78, 0x9aa0a5, 0xf2f2ef][i % 6]))); cm.castShadow = true; cm.frustumCulled = false;
+  const cl = lights(cars.flatMap(() => [{ p: [0, 0, 0], c: 0xfff4dc, r: .5, k: 2 }, { p: [0, 0, 0], c: 0xff1a10, r: .35, k: .9 }])); g.add(cm, cl);
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), zA = new THREE.Vector3(0, 0, 1);
+  g.userData.update = dt => { const lp = cl.geometry.attributes.position; cars.forEach((c, i) => { c.s = (c.s + c.v * dt) % (NORTH - SOUTH); if (c.s < 0) c.s += NORTH - SOUTH; const u = c.dir > 0 ? SOUTH + c.s : NORTH - c.s, x = c.dir * c.lane, len = c.truck ? 16 : 4.7, h = c.truck ? 3.8 : 1.55;
+      a.copy(onDeck(u, x, .12)); b.copy(onDeck(u + c.dir, x, .12)).sub(a).normalize(); q.setFromUnitVectors(zA, b); M.compose(a, q, sc.set(c.truck ? 2.5 : 1.9, h, len)); cm.setMatrixAt(i, M);
+      lp.setXYZ(i * 2, a.x + b.x * len / 2, a.y + .8, a.z + b.z * (len / 2 + .3)); lp.setXYZ(i * 2 + 1, a.x, a.y + .9, a.z - b.z * (len / 2 + .3)); }); cm.instanceMatrix.needsUpdate = true; lp.needsUpdate = true; };
+  g.userData.update(0); return g;
+}
+const LAMP_STEP = 52;

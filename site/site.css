@@ -1,0 +1,43 @@
+/* Mackinac Bridge Ship Tracker · shared look of the public pages · (c) 2026 Kevin Salazar Fernandes. All rights reserved.
+   Two surfaces: the water (dark, taken from the lake's own depths) for what is happening now, and the log (bright, like winter
+   daylight) for the record. Bridge green always means eastbound (Lake Huron), tower gold westbound (Lake Michigan), hull red live.
+   Ship names are set like the paint on a hull (Big Shoulders); everything you read is Overpass, the road-sign face. */
+:root { --deep:#071e2d; --water:#0c2c40; --raise:#14405a; --line:rgba(214,234,243,.17); --text:#f2f7f8; --soft:#b4cad5; --east:#52d3a0; --west:#f6c24f; --hull:#f2705f; --sea:#8fd3ee; --on:#071e2d; --eastbar:#2fb283; --westbar:#e2a72c;
+  --bar:4.25rem; --gut:clamp(16px,3.6vw,6.5rem); --ease:cubic-bezier(.23,1,.32,1); --sign:'Big Shoulders','Big Shoulders Display',Overpass,sans-serif; color-scheme:dark; }
+.log-side { --deep:#eef4f5; --water:#dde8eb; --raise:#cddce1; --line:#c3d4da; --text:#0b2738; --soft:#466171; --east:#08724c; --west:#855600; --hull:#b3352a; --sea:#0b6187; --eastbar:#14976a; --westbar:#d6951a; background:var(--deep); color:var(--text); color-scheme:light; }
+@view-transition { navigation:auto; }
+* { box-sizing:border-box; } [hidden] { display:none !important; }
+/* Everything is sized in rem, and rem grows with the window, so a big screen gets big pages instead of a narrow column */
+html { font-size:clamp(100%,.62rem + .4vw,1.5rem); scroll-padding-top:calc(var(--bar) + 1rem); -webkit-text-size-adjust:100%; background:var(--deep); }
+body { margin:0; background:var(--deep); color:var(--text); font:400 1rem/1.5 Overpass,'Highway Gothic','Helvetica Neue',sans-serif; font-variant-numeric:tabular-nums; padding-top:var(--bar); }
+button, input, select { font:inherit; color:inherit; } button { cursor:pointer; } a { color:var(--sea); text-underline-offset:3px; } a:hover { color:var(--text); }
+:focus-visible { outline:3px solid var(--sea); outline-offset:2px; border-radius:4px; }
+h1, h2, h3, p { margin:0; text-wrap:pretty; } h1, h2, .sign { font-family:var(--sign); font-weight:800; line-height:.94; letter-spacing:0; text-wrap:balance; } h1 { font-size:clamp(3rem,1.4rem + 6vw,7rem); } h2 { font-size:clamp(2.2rem,1.4rem + 2.6vw,3.9rem); }
+.wrap { padding:0 var(--gut) 4.5rem; } .soft { color:var(--soft); } .e { color:var(--east); } .w { color:var(--west); }
+.sign { overflow-wrap:anywhere; }
+
+.top-bar { position:fixed; inset:0 0 auto; z-index:20; height:var(--bar); display:flex; align-items:center; gap:1.75rem; padding:0 var(--gut); background:#071e2d; color:#f2f7f8; transition:background-color .3s ease; } .over .top-bar:not(.solid) { background:transparent; }
+.brand { display:flex; align-items:center; gap:.7rem; color:inherit; text-decoration:none; font:800 1.55rem/1 var(--sign); white-space:nowrap; } .brand:hover { color:inherit; } .brand img { width:2.6rem; height:2.6rem; display:block; }
+.site-nav { display:flex; align-items:center; gap:.3rem; margin-left:auto; } .site-nav a { color:#d5e3ea; text-decoration:none; font-weight:600; padding:.75rem .7rem .55rem; border-bottom:3px solid transparent; white-space:nowrap; } .site-nav a:hover { color:#fff; }
+.site-nav a[aria-current] { color:#fff; border-color:#f6c24f; } .site-nav a.stay-link { margin-left:.6rem; background:#f6c24f; color:#071e2d; border:0; border-radius:6px; padding:.68rem 1rem .58rem; transition:background-color .15s ease; } .site-nav a.stay-link:hover { background:#ffd57a; color:#071e2d; }
+
+.btn { display:inline-flex; align-items:center; min-height:2.75rem; background:var(--raise); border:0; border-radius:6px; padding:.2rem 1.1rem 0; color:var(--text); font-weight:600; text-decoration:none; transition:background-color .15s ease, transform .16s var(--ease); } .btn:hover { background:color-mix(in srgb,var(--raise) 80%,var(--text)); color:var(--text); } .btn:active { transform:scale(.97); }
+.btn.book { background:#f6c24f; color:#071e2d; font-weight:800; } .btn.book:hover { background:#ffd57a; color:#071e2d; }
+.note { color:var(--soft); font-size:.95rem; max-width:74ch; margin-top:3.5rem; } .empty { color:var(--soft); padding:1.75rem 0; max-width:62ch; } .empty b { display:block; color:var(--text); font:800 2.2rem/1 var(--sign); margin-bottom:.5rem; }
+.status { display:flex; align-items:center; gap:.55rem; color:var(--soft); } .status i { width:.6rem; height:.6rem; border-radius:50%; background:var(--east); flex:none; } .status.bad i { background:var(--west); }
+
+/* The chart: the real Straits (lake bed from NOAA depths, land from USGS photos) with every ship at her real position (straits.js) */
+.straits { position:relative; background:#12405c; } .straits-top { position:absolute; z-index:3; left:var(--gut); right:var(--gut); top:1.4rem; display:flex; align-items:baseline; justify-content:space-between; gap:1rem 2rem; flex-wrap:wrap; pointer-events:none; } .straits-top h2 { text-shadow:0 0 1.4rem rgba(5,30,46,.75); font-size:clamp(2rem,1.3rem + 2vw,3.2rem); } .straits-top a { pointer-events:auto; }
+.straits-top .btn { background:rgba(7,30,45,.88); } .straits-top .btn:hover { background:#14405a; }
+.scroll { overflow-x:auto; overflow-y:hidden; scrollbar-width:none; } .scroll::-webkit-scrollbar { display:none; } .chart { position:relative; min-width:860px; aspect-ratio:2427/820; background:url(/bed/chart.webp) 0 0/100% 100%; overflow:hidden; } .chart > svg { position:absolute; inset:0; width:100%; height:100%; }
+.chart .place { position:absolute; transform:translate(-50%,-50%); font-weight:600; font-size:.88rem; line-height:1.15; text-align:center; color:#e7eee6; text-shadow:0 0 4px #10261c,0 0 4px #10261c,0 0 8px #10261c; white-space:nowrap; } .chart .lake { font:800 clamp(1.4rem,.8rem + 1.5vw,2.4rem)/1 var(--sign); text-shadow:none; opacity:.95; }
+.vessel { position:absolute; z-index:2; width:0; height:0; color:#e3edf1; text-decoration:none; transition:left 30s linear, top 30s linear; } .vessel svg { position:absolute; width:2.7rem; height:1.05rem; left:-1.35rem; top:-.525rem; overflow:visible; filter:drop-shadow(0 1px 3px rgba(3,18,28,.7)); } .vessel.east { color:#52d3a0; } .vessel.west { color:#f6c24f; }
+.vessel span { position:absolute; white-space:nowrap; font-size:.9rem; line-height:1.15; color:#e3edf1; text-shadow:0 0 4px #06202f,0 0 4px #06202f,0 0 9px #06202f; } .vessel span b { display:block; font:800 1.35rem/1 var(--sign); color:#fff; } .vessel:hover span b { text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:2px; } .vessel:focus-visible { outline:0; } .vessel:focus-visible span { outline:3px solid #8fd3ee; outline-offset:3px; border-radius:4px; }
+.chart-src { position:absolute; z-index:3; right:var(--gut); bottom:.7rem; font-size:.8rem; color:#d5e3ea; text-shadow:0 0 4px #06202f,0 0 6px #06202f; pointer-events:none; }
+
+@media (max-width:900px) {
+  :root { --bar:3.6rem; } .top-bar { gap:.6rem; padding:0 0 0 16px; } .brand { font-size:0; gap:0; } .brand img { width:2.4rem; height:2.4rem; } .site-nav { margin:0; flex:1; min-width:0; gap:0; overflow-x:auto; scrollbar-width:none; padding-right:16px; -webkit-mask:linear-gradient(90deg,transparent,#000 10px calc(100% - 34px),transparent); mask:linear-gradient(90deg,transparent,#000 10px calc(100% - 34px),transparent); } .site-nav::-webkit-scrollbar { display:none; }
+  .site-nav a.stay-link { background:none; color:#f6c24f; padding:.75rem .7rem .55rem; margin:0; } .site-nav a.stay-link:hover { background:none; color:#ffd57a; }
+}
+@media (max-width:560px) { .straits-top { position:static; padding:1.6rem 0 1.1rem; margin:0 var(--gut); } .straits { background:var(--deep); } .straits-top .btn { background:var(--raise); } .chart-src { position:static; padding:.6rem var(--gut) 0; text-shadow:none; color:var(--soft); } .vessel span b { font-size:1.2rem; } }
+@media (prefers-reduced-motion:reduce) { *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }

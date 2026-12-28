@@ -4,13 +4,13 @@
   Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
   Proprietary and confidential -- see LICENSE.
 -->
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vessels Needing Facts — Mackinac Tracker</title>
 <style>
-  :root { --bg:#0f1622; --card:#18202e; --line:#26303f; --text:#e8eef6; --muted:#8aa0b8; --accent:#4ea3ff; }
+  :root { --bg:#0f1622; --card:#18202e; --line:#2a4562; --text:#e8eef6; --muted:#a9bccd; --accent:#7cc9ea; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:24px; }
   h1 { font-size:1.5rem; margin:0 0 4px; }
@@ -33,13 +33,20 @@
   .meta { color:var(--muted); font-size:.82rem; white-space:nowrap; }
   .empty { color:var(--muted); font-style:italic; padding:8px 10px; }
 </style>
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/owner.css">
 </head>
 <body>
-  <h1>🚢 Vessels needing fun facts</h1>
+<header class="top-bar"><a class="brand" href="/menu"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Owner pages"><a href="/menu">Control panel</a><a href="/tracker">PTZ tracker</a><a href="/ptz-log">Camera</a><a href="/range-log">Antenna</a><a href="/bridge-conditions">Bridge</a><a href="/narrations">Narration</a><a href="/macki">Macki</a><a href="/missing-facts" aria-current="page">Missing facts</a><a href="/passages">Public site</a></nav></header>
+  <h1>Vessels needing fun facts</h1>
   <p class="sub">Ships seen at the bridge with no curated fact yet (ferries &amp; small craft filtered out). Research the top ones, add them to <code>vessel-facts.json</code>, then redeploy.</p>
   <div class="bar">
-    <button id="refresh">&#8635; Refresh</button>
-    <button id="copy" class="ghost">&#128203; Copy crossed-bridge names</button>
+    <button id="refresh">Refresh</button>
+    <button id="copy" class="ghost">Copy crossed-bridge names</button>
     <span class="count" id="count">loading…</span>
   </div>
   <div class="grid">
@@ -71,7 +78,7 @@ function render(d){
   }
   document.getElementById('crossed').innerHTML = c.length
     ? c.map(function(x){ return row(x, fmtDate(x.lastPassed)); }).join('')
-    : '<div class="empty">All caught up &#127881;</div>';
+    : '<div class="empty">All caught up</div>';
   document.getElementById('heard').innerHTML = h.length
     ? h.map(function(x){ return row(x, esc(x.milesFromBridge)+' mi'); }).join('')
     : '<div class="empty">Nothing right now</div>';
@@ -86,7 +93,7 @@ document.getElementById('refresh').onclick = load;
 document.getElementById('copy').onclick = function(){
   navigator.clipboard.writeText(crossedNames.join('\n')).then(function(){
     var b = document.getElementById('copy'); b.textContent = '✓ Copied ' + crossedNames.length + ' names';
-    setTimeout(function(){ b.innerHTML = '&#128203; Copy crossed-bridge names'; }, 1600);
+    setTimeout(function(){ b.innerHTML = 'Copy crossed-bridge names'; }, 1600);
   });
 };
 load();

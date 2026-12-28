@@ -4,7 +4,7 @@
   Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
   Proprietary and confidential -- see LICENSE.
 -->
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  :root { --bg:#0b0f14; --card:#121821; --line:#1f2937; --text:#e7edf4; --muted:#8aa0b6; --accent:#4ea3ff; --amber:#ffb84e; --green:#3fbf79; }
+  :root { --bg:#0b0f14; --card:#121821; --line:#2a4562; --text:#e7edf4; --muted:#a9bccd; --accent:#7cc9ea; --amber:#f2bf4e; --green:#4bcb97; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; padding:22px; }
   h1 { font-size:1.35rem; margin:0 0 2px; }
@@ -24,7 +24,7 @@
   @media (max-width:860px){ #map{ height:380px; } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
   .pill { display:inline-block; font-size:.76rem; font-weight:800; padding:4px 11px; border-radius:20px; letter-spacing:.4px; }
-  .pill.tracking { background:rgba(255,184,78,.18); color:var(--amber); }
+  .pill.tracking { background:rgba(242,191,78,.18); color:var(--amber); }
   .pill.idle     { background:rgba(255,255,255,.08); color:var(--muted); }
   .pill.paused   { background:rgba(138,160,182,.15); color:var(--muted); }
   .tname { font-size:1.3rem; font-weight:800; margin:10px 0 2px; }
@@ -39,14 +39,21 @@
   .lrow .t { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; min-width:62px; }
   .lrow.target .x { color:var(--amber); font-weight:600; }
   .lrow.home .x { color:var(--muted); }
-  .lrow.glide .x { color:#cdd6e0; }
+  .lrow.glide .x { color:#dfe8f0; }
   .lrow.slew .x { color:var(--accent); }
   .pill .st { font-weight:600; opacity:.8; }
   .note { color:var(--muted); font-size:.78rem; line-height:1.5; max-width:1200px; margin-top:6px; }
   .empty { color:var(--muted); font-style:italic; }
 </style>
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/owner.css">
 </head>
 <body>
+<header class="top-bar"><a class="brand" href="/menu"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Owner pages"><a href="/menu">Control panel</a><a href="/tracker" aria-current="page">PTZ tracker</a><a href="/ptz-log">Camera</a><a href="/range-log">Antenna</a><a href="/bridge-conditions">Bridge</a><a href="/narrations">Narration</a><a href="/macki">Macki</a><a href="/missing-facts">Missing facts</a><a href="/passages">Public site</a></nav></header>
   <h1>PTZ Tracker — dry run</h1>
   <div class="sub">Where the new Axis camera <b>would</b> point right now to follow the ship, moving the way the real camera will: a continuous glide at the ship's pace, not jumps. Nothing is sent to a camera yet — this checks ship picking, aim, zoom and motion on real passes before install. The shaded cone is the camera's would-be view.</div>
 
@@ -89,15 +96,15 @@
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
-  var cone = L.polygon([], { color:'#ffb84e', weight:1, fillColor:'#ffb84e', fillOpacity:0.15 }).addTo(map);
-  var axis = L.polyline([], { color:'#ffb84e', weight:1, dashArray:'4 4', opacity:0.7 }).addTo(map);
+  var cone = L.polygon([], { color:'#f2bf4e', weight:1, fillColor:'#f2bf4e', fillOpacity:0.15 }).addTo(map);
+  var axis = L.polyline([], { color:'#f2bf4e', weight:1, dashArray:'4 4', opacity:0.7 }).addTo(map);
   var camMk = null, bridgeMk = null, shipLayer = L.layerGroup().addTo(map);
 
   function drawMap(d){
     if (!camMk && d.camera){
-      camMk = L.circleMarker([d.camera.lat, d.camera.lon], { radius:6, color:'#4ea3ff', fillColor:'#4ea3ff', fillOpacity:1 })
+      camMk = L.circleMarker([d.camera.lat, d.camera.lon], { radius:6, color:'#7cc9ea', fillColor:'#7cc9ea', fillOpacity:1 })
         .bindTooltip('Camera mast').addTo(map);
-      bridgeMk = L.circleMarker([d.bridge.lat, d.bridge.lon], { radius:5, color:'#8aa0b6', fillColor:'#8aa0b6', fillOpacity:0.8 })
+      bridgeMk = L.circleMarker([d.bridge.lat, d.bridge.lon], { radius:5, color:'#a9bccd', fillColor:'#a9bccd', fillOpacity:0.8 })
         .bindTooltip('Mackinac Bridge (center)').addTo(map);
     }
     var a = d.cam || d.aim; if (!a || !d.camera) return;          // cone = where the (simulated) camera actually is
@@ -110,7 +117,7 @@
     var tm = d.target ? d.target.mmsi : null;
     (d.candidates || []).forEach(function(c){
       var isT = c.mmsi === tm;
-      L.circleMarker([c.lat, c.lon], { radius: isT?8:5, color: isT?'#ffb84e':'#cdd6e0', fillColor: isT?'#ffb84e':'#cdd6e0', fillOpacity: isT?1:0.6, weight: isT?2:1 })
+      L.circleMarker([c.lat, c.lon], { radius: isT?8:5, color: isT?'#f2bf4e':'#dfe8f0', fillColor: isT?'#f2bf4e':'#dfe8f0', fillOpacity: isT?1:0.6, weight: isT?2:1 })
         .bindTooltip(esc(c.name) + ' — ' + c.speedKn + ' kn, ' + c.distBridgeMi + ' mi from bridge').addTo(shipLayer);
     });
   }
@@ -124,9 +131,9 @@
     var t = d.target, a = d.aim || {}, c = d.cam || a;
     document.getElementById('tname').textContent = t ? t.name : 'Wide view on the bridge';
     document.getElementById('tsub').innerHTML = t
-      ? (t.ferry ? "Shepler's ferry · " : '') + t.speedKn + ' kn' + (t.cog!=null ? ' heading ' + t.cog + '° ' + cardinal(t.cog) : '') +
-        ' · ' + t.distBridgeMi + ' mi from bridge, ' + (t.closing ? 'approaching' : 'departing') +
-        '<br>Ship ' + (a.lenFt ? (a.lenSrc === 'est' ? 'est. ' : '') + a.lenFt.toLocaleString() + ' ft' + (a.lenSrc === 'db' ? ' (from database)' : a.lenSrc === 'ais' ? ' (AIS)' : '') : '?') + ' · ' + a.distMi + ' mi from camera · last AIS fix ' + t.fixAgeS + 's ago'
+      ? (t.ferry ? "Shepler's ferry, " : '') + t.speedKn + ' kn' + (t.cog!=null ? ' heading ' + t.cog + '° ' + cardinal(t.cog) : '') +
+        ', ' + t.distBridgeMi + ' mi from bridge, ' + (t.closing ? 'approaching' : 'departing') +
+        '<br>Ship ' + (a.lenFt ? (a.lenSrc === 'est' ? 'est. ' : '') + a.lenFt.toLocaleString() + ' ft' + (a.lenSrc === 'db' ? ' (from database)' : a.lenSrc === 'ais' ? ' (AIS)' : '') : '?') + ', ' + a.distMi + ' mi from camera, last AIS fix ' + t.fixAgeS + 's ago'
       : 'No ship to follow — it would hold the wide Home view.';
     document.getElementById('pan').innerHTML  = c.pan!=null ? c.pan.toFixed(1) + '° <small>' + cardinal(c.pan) + '</small>' : '—';
     document.getElementById('zoom').textContent = c.zoomX!=null ? '≈' + c.zoomX + 'x' : '—';

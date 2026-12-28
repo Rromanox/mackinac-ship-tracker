@@ -1,0 +1,77 @@
+import * as THREE from 'three';
+// World frame, in metres: x = east, y = up from the lake surface, z = south. Origin: middle of the bridge's main span.
+export const ORIGIN = { lat: 45.81535, lon: -84.72794 };
+export const M_LAT = 111148.96, M_LON = 77742.2;   // replaced by geo/meta.json when it loads
+const scale = { lat: M_LAT, lon: M_LON };
+export const setScale = m => { scale.lat = m.mLat; scale.lon = m.mLon; };
+export const toWorld = (lat, lon) => ({ x: (lon - ORIGIN.lon) * scale.lon, z: -(lat - ORIGIN.lat) * scale.lat });
+export const AXIS = 5.98 * Math.PI / 180;   // the bridge runs 5.98° east of true north (from the camera-label calibration)
+export const FT = 0.3048, KN = 0.514444, MI = 1609.344;
+
+export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// Uniforms every shader patch shares
+export const U = { uBounce: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: 0 }, uPix: { value: 0.001 }, uSnow: { value: 0 }, uGreen: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } };
+
+// One draw call for thousands of straight members: each is a unit box stretched between two points
+export class Beams {
+  constructor() { this.m = []; this.c = []; }
+  add(a, b, w, h = w, color) {
+    const d = new THREE.Vector3().subVectors(b, a), L = d.length(); if (L < 1e-4) return this;
+    d.divideScalar(L);
+    const up = Math.abs(d.y) > .999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+    const x = new THREE.Vector3().crossVectors(up, d).normalize(), y = new THREE.Vector3().crossVectors(d, x);
+    this.m.push(new THREE.Matrix4().makeBasis(x.multiplyScalar(w), y.multiplyScalar(h), d.multiplyScalar(L)).setPosition((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2));
+    this.c.push(color || null); return this;
+  }
+  build(material, { cast = true, receive = true } = {}) {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, this.m.length);
+    this.m.forEach((m, i) => { mesh.setMatrixAt(i, m); if (this.c[i]) mesh.setColorAt(i, this.c[i]); });
+    mesh.castShadow = cast; mesh.receiveShadow = receive; mesh.frustumCulled = false; return mesh;
+  }
+}
+
+// Lamps: additive points that never shrink below a pixel or so; they dim instead, so far lights stay steady
+export function lights(list, { min = 1.6, night = true } = {}) {   // list of { p: Vector3 | [x,y,z], c: Color, r: metres, k: strength, blink }
+  const n = list.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), dat = new Float32Array(n * 3);
+  list.forEach((l, i) => { const p = l.p; pos.set(p.isVector3 ? [p.x, p.y, p.z] : p, i * 3); const c = new THREE.Color(l.c), k = l.k ?? 1; col.set([c.r * k, c.g * k, c.b * k], i * 3); dat.set([l.r ?? .5, l.blink ?? 0, i * .37 % 1], i * 3); });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('dat', new THREE.BufferAttribute(dat, 3));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uLamp: night ? U.uLamp : { value: 0 }, uPix: U.uPix, uMin: { value: min }, uPR: LPR },
+    vertexShader: `attribute vec3 color; attribute vec3 dat; uniform float uTime,uLamp,uPix,uMin,uPR; varying vec3 vC;
+      void main(){ vec4 v = modelViewMatrix * vec4(position,1.); float d = -v.z; gl_Position = projectionMatrix * v;
+        float px = dat.x * 2. / (uPix * d); float s = max(px, uMin * uPR); gl_PointSize = min(s * 2.2, 90.);
+        float k = clamp(pow(px / s, .68), .1, 1.);
+        if (dat.y > 0.) k *= .15 + .85 * smoothstep(.35,.65,.5 + .5*sin((uTime / dat.y + dat.z) * 6.2832));
+        vC = color * uLamp * k; }`,
+    fragmentShader: `varying vec3 vC; void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = dot(q,q); if (r > 1.) discard; float a = exp(-r * 5.) ; gl_FragColor = vec4(vC * a, 1.); }`,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+  const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 20; o.onBeforeRender = () => { o.material.uniformsNeedUpdate = true; }; return o;
+}
+export const LPR = { value: 1 };
+
+// Thin things (hanger ropes, poles) get at least ~a pixel of width and fade instead of breaking into dots
+export function thin(material, width) {
+  material.transparent = true; material.depthWrite = false;   // haze is added by depth, so leave the depth of what is behind
+  material.onBeforeCompile = sh => {
+    sh.uniforms.uPix = U.uPix;
+    sh.vertexShader = 'uniform float uPix; varying float vThin;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+      vec4 cW = modelViewMatrix * instanceMatrix * vec4(0.,0.,position.z,1.); float need = uPix * length(cW.xyz) * 1.15; float grow = max(1., need / ${width.toFixed(3)});
+      vThin = 1. / grow; vec3 transformed = vec3(position.xy * grow, position.z);`);
+    sh.fragmentShader = 'varying float vThin;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a *= clamp(vThin * 1.15, .1, 1.);');
+  };
+  material.customProgramCacheKey = () => 'thin' + width; return material;
+}
+export function canvasTex(w, h, draw, srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+
+// Daylight thrown back up by the water and haze: without it the shaded side of the steel goes black, which no camera on the shore sees
+let bounced = 0;
+export function bounce(mat) {
+  const was = mat.onBeforeCompile, id = 'bounce' + bounced++; mat.customProgramCacheKey = () => id;
+  mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uBounce = U.uBounce; sh.fragmentShader = 'uniform vec3 uBounce;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += uBounce * diffuseColor.rgb;'); };
+  return mat;
+}

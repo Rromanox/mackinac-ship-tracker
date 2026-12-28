@@ -10,127 +10,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ships Under the Bridge — Mackinac Tracker</title>
 <meta name="description" content="Every freighter that passed under the Mackinac Bridge, month by month, with a picture from the live Freighter Cam and the weather when it passed.">
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
 <style>
-  :root { --bg:#0b0f14; --card:#121821; --line:#1f2937; --text:#e7edf4; --muted:#8aa0b6; --accent:#4ea3ff; --east:#3fbf79; --west:#ffb84e; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; padding:22px 16px; }
-  .wrap { max-width:1040px; margin:0 auto; }
-  h1 { font-size:1.45rem; margin:0 0 4px; }
-  .sub { color:var(--muted); font-size:.9rem; margin-bottom:18px; line-height:1.5; }
-  .sub a { color:var(--accent); }
-  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
-  .months { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; flex:1; min-width:0; scrollbar-width:thin; }
-  .chip { flex:none; background:var(--card); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:7px 13px; font:inherit; font-size:.85rem; cursor:pointer; white-space:nowrap; }
-  .chip:hover { border-color:#334155; }
-  .chip.on { background:var(--accent); border-color:var(--accent); color:#04121f; font-weight:700; }
-  .chip small { opacity:.7; margin-left:4px; }
-  .search { display:flex; gap:6px; }
-  .search input { background:var(--card); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:8px 11px; font:inherit; font-size:.88rem; width:210px; }
-  .search input:focus { outline:2px solid var(--accent); outline-offset:1px; }
-  @media (max-width:640px){ .months { flex-basis:100%; } .search, .search input { width:100%; } }
-  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
-  @media (max-width:760px){ .cards{ grid-template-columns:repeat(2,1fr); } }
-  .metric { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:13px 15px; min-width:0; }
-  .metric .label { color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.5px; margin:0 0 7px; }
-  .metric .big { font-size:1.75rem; font-weight:800; margin:0; line-height:1.05; overflow-wrap:anywhere; }
-  .metric .big.txt { font-size:1.12rem; line-height:1.3; overflow-wrap:normal; }
-  .metric .detail { color:var(--muted); font-size:.78rem; margin:7px 0 0; }
-  .e { color:var(--east); } .w { color:var(--west); }
-  .top { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:13px 15px; margin-bottom:20px; }
-  .top h2, .day h2 { font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 10px; font-weight:600; }
-  .top .list { display:flex; flex-wrap:wrap; gap:7px; }
-  .top .chip b { color:var(--accent); margin-left:5px; }
-  .day { margin-bottom:22px; }
-  .day h2 { display:flex; gap:10px; align-items:baseline; }
-  .day h2 span { text-transform:none; letter-spacing:0; font-weight:400; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; align-items:start; }
-  .pass { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
-  .pic { aspect-ratio:16/9; background:#0f141b; display:block; border:0; padding:0; width:100%; cursor:zoom-in; }
-  .pic img { width:100%; height:100%; object-fit:cover; display:block; }
-  .info { padding:10px 12px 12px; display:flex; flex-direction:column; gap:5px; }
-  .name { font-weight:700; font-size:.97rem; background:none; border:0; color:var(--text); font-family:inherit; padding:0; text-align:left; cursor:pointer; }
-  .name:hover { color:var(--accent); text-decoration:underline; }
-  .meta { color:var(--muted); font-size:.82rem; display:flex; gap:8px; flex-wrap:wrap; font-variant-numeric:tabular-nums; }
-  .meta b { font-weight:700; }
-  .wx { font-size:.83rem; color:#c8d4e0; }
-  .empty, .status { color:var(--muted); padding:22px 0; }
-  .note { color:var(--muted); font-size:.78rem; margin-top:26px; line-height:1.55; }
-  .site-nav { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 16px; }
-  .site-nav a { color:var(--muted); text-decoration:none; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); }
-  .site-nav a:hover { color:var(--text); border-color:#334155; }
-  .site-nav a[aria-current] { color:var(--text); border-color:var(--accent); }
-  .live { margin-bottom:20px; }
-  .live .tabs { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
-  .live h2 { font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 6px 0 0; font-weight:600; }
-  .live .dot { width:8px; height:8px; border-radius:50%; background:#ff4e45; display:inline-block; margin-right:6px; vertical-align:1px; }
-  .player { position:relative; aspect-ratio:16/9; background:#000; border-radius:12px; overflow:hidden; border:1px solid var(--line); max-width:820px; }
-  .player iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-  .cal { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:13px 15px; margin-bottom:14px; }
-  .cal .head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
-  .cal h2 { font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0; font-weight:600; }
-  .cal input { background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:6px 9px; font:inherit; font-size:.85rem; color-scheme:dark; }
-  .cal .grid7 { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
-  .cal .dow { color:var(--muted); font-size:.7rem; text-align:center; text-transform:uppercase; padding-bottom:2px; }
-  .cal .d { background:var(--bg); border:1px solid var(--line); border-radius:8px; color:var(--text); font:inherit; padding:6px 0 5px; display:flex; flex-direction:column; align-items:center; gap:1px; cursor:pointer; min-width:0; }
-  .cal .d b { font-size:.9rem; }
-  .cal .d small { font-size:.7rem; color:var(--accent); min-height:1em; }
-  .cal .d:hover { border-color:#334155; }
-  .cal .d.on { background:var(--accent); border-color:var(--accent); color:#04121f; }
-  .cal .d.on small { color:#04121f; }
-  .cal .d:disabled { opacity:.35; cursor:default; }
-  .cal .d:disabled:hover { border-color:var(--line); }
-  .stay { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 15px; margin-bottom:20px; scroll-margin-top:12px; }
-  .stay h2 { font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 4px; font-weight:600; }
-  .stay .when { color:var(--muted); font-size:.83rem; margin:0 0 12px; }
-  .stay .hotels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  @media (max-width:640px){ .stay .hotels { grid-template-columns:1fr; } }
-  .hotel { border:1px solid var(--line); border-radius:10px; padding:11px 12px; background:var(--bg); }
-  .hotel b { display:block; font-size:.97rem; }
-  .hotel span { display:block; color:var(--muted); font-size:.82rem; margin:2px 0 9px; }
-  .hotel a { display:inline-block; font-size:.84rem; text-decoration:none; border-radius:8px; padding:6px 11px; margin:0 6px 4px 0; border:1px solid var(--line); color:var(--text); }
-  .hotel a.book { background:var(--accent); border-color:var(--accent); color:#04121f; font-weight:700; }
-  .hotel a:hover { border-color:var(--accent); }
-  .back { display:inline-block; margin-bottom:12px; color:var(--accent); background:none; border:0; font:inherit; font-size:.88rem; cursor:pointer; padding:0; }
-  .lb { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; padding:16px; z-index:10; cursor:zoom-out; }
-  .lb.on { display:flex; }
-  .lb img { max-width:100%; max-height:85vh; border-radius:8px; }
-  .lb div { color:#dbe5ee; font-size:.9rem; text-align:center; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <nav class="site-nav" aria-label="Pages"><a href="/passages" aria-current="page">Ships Under the Bridge</a><a href="/upcoming">Upcoming</a><a href="/traffic">Traffic</a><a href="/map">Live map</a><a href="/passages#stay">Book a room</a></nav>
-  <h1>Ships Under the Mackinac Bridge</h1>
-  <div class="sub">Every freighter that passed under the bridge, month by month, with a picture from the live Freighter Cam and the weather when it went by. Times are local (Eastern). Tap a ship's name to see all of its passes.</div>
+  body.over { padding-top:0; } .direct .open, .direct .straits, .direct .stay { display:none; } .direct body.over { padding-top:var(--bar); }
+  /* The opening. Small screens: picture with the words on it, live video below. Big screens: see flight.js */
+  .stage { display:grid; grid-template-columns:minmax(0,1fr); } .film { grid-area:1/1; position:relative; overflow:hidden; background:linear-gradient(#5b8fc4,#1c5a86); } [data-light=night] .film { background:#0a1420; } [data-light=gold] .film { background:linear-gradient(#7d8aa3,#c79a6c 55%,#4a3b35); } [data-light=grey] .film { background:linear-gradient(#aebac3,#5d7d95); }
+  .film img, .film video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:32% 50%; } .film img:not([src]) { visibility:hidden; } .film video { visibility:hidden; } .film.moving video.on { visibility:visible; } .film .fx { position:absolute; inset:0; width:100%; height:100%; opacity:0; transition:opacity 1.2s ease; } .film .fx.on { opacity:1; } [data-dim] .film img, [data-dim] .film video { filter:brightness(.6) saturate(.85); } .film::after { content:''; position:absolute; inset:0; background:radial-gradient(38rem 26rem at 100% 14%,rgba(5,26,40,.5),transparent),linear-gradient(100deg,rgba(5,26,40,.6),rgba(5,26,40,.5) 30%,transparent 54%),linear-gradient(rgba(5,26,40,.7),rgba(5,26,40,.34) 36%,transparent 54%,rgba(5,26,40,.2) 66%,rgba(5,26,40,.82)); } .film::after { opacity:var(--shade,1); } .film::before { content:''; position:absolute; z-index:1; inset:0 0 auto; height:9rem; background:linear-gradient(rgba(5,26,40,.72),rgba(5,26,40,.5) 45%,transparent); transition:opacity .4s ease; } .landed .film::before, .landed .film::after { opacity:0; }
+  .words { grid-area:1/1; position:relative; z-index:2; min-height:min(92svh,56rem); display:flex; flex-direction:column; justify-content:space-between; gap:3rem; padding:calc(var(--bar) + 4svh) var(--gut) 1.75rem; } .head { display:flex; justify-content:space-between; align-items:flex-start; gap:2rem; } .skynow { flex:none; text-align:right; color:#fff; padding-top:.35rem; text-shadow:0 0 1.5rem rgba(5,26,40,.55); } .skynow[hidden] { display:none; } .skynow h2 { font:600 1.05rem/1.3 Overpass,sans-serif; color:#e6eff3; } .skynow b { display:block; font:800 min(clamp(4.6rem,2rem + 6vw,9rem),15svh)/.9 var(--sign); margin:.1rem -.05em .3rem 0; } .skynow strong { display:block; font:800 clamp(1.7rem,1.1rem + 1.4vw,2.7rem)/1 var(--sign); margin-bottom:.45rem; } .skynow span { display:block; font-size:1.15rem; line-height:1.4; } .skynow span:empty { display:none; } .skynow em { display:inline-block; margin-top:.5rem; font-style:normal; font-weight:600; background:#f6c24f; color:#071e2d; text-shadow:none; border-radius:4px; padding:.2rem .6rem .1rem; } .skynow em[hidden] { display:none; }
+  .words h1 { max-width:12ch; font-size:min(clamp(3rem,1.4rem + 6vw,7rem),11.5svh); } .foot { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1.1rem 3rem; align-items:end; }
+  .next h2 { font:600 1.05rem/1.3 Overpass,sans-serif; color:#dbe7ed; margin-bottom:.35rem; } .next, .next p { color:#f2f7f8; font-size:1.1rem; } .next .who { display:block; font:800 clamp(2.4rem,1.4rem + 2.8vw,4.4rem)/.94 var(--sign); color:#fff; text-decoration:none; overflow-wrap:anywhere; } .next .who:hover { text-decoration:underline; text-decoration-thickness:3px; text-underline-offset:5px; } .next p { margin-top:.4rem; } .next .none { display:block; text-wrap:balance; font:800 clamp(1.7rem,1.1rem + 1.4vw,2.7rem)/1 var(--sign); max-width:18ch; }
+  .acts { display:flex; flex-wrap:wrap; gap:.75rem; } .acts .btn { min-height:3.1rem; padding-inline:1.4rem; } .acts .btn:not(.book) { background:rgba(7,30,45,.82); } .acts .btn:not(.book):hover { background:#14405a; } .drawn { grid-column:1/-1; color:#dbe7ed; font-size:.92rem; } .drawn a { color:#fff; }
 
-  <section class="live" id="live" hidden aria-label="Watch live">
-    <div class="tabs" id="liveTabs"><h2><span class="dot" aria-hidden="true"></span>Watch live</h2></div>
-    <div class="player" id="player"></div>
+  .watch { padding:1.75rem var(--gut) 2.5rem; display:grid; grid-template-columns:minmax(0,1fr) minmax(14rem,22rem); gap:1.5rem 2.5rem; align-items:start; } .watch.nolive { grid-template-columns:minmax(0,1fr); } .player { position:relative; aspect-ratio:16/9; background:#04121c; overflow:hidden; border-radius:6px; } .player iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .tabs { display:flex; align-items:center; gap:.2rem; margin-top:.7rem; flex-wrap:wrap; } .tabs h2 { font:800 1.05rem/1 Overpass,sans-serif; margin-right:.8rem; display:flex; align-items:center; gap:.5rem; } .dot { width:.7rem; height:.7rem; border-radius:50%; background:var(--hull); } .cam { background:none; border:0; border-bottom:3px solid transparent; color:var(--soft); font-weight:600; padding:.7rem .75rem .5rem; } .cam:hover { color:var(--text); } .cam.on { color:var(--text); border-color:var(--hull); }
+  .live-tools { display:flex; gap:.2rem; margin-left:auto; } .lc { display:inline-flex; align-items:center; gap:.5rem; min-height:2.75rem; background:none; border:0; border-radius:6px; color:var(--soft); font-weight:600; padding:.2rem .75rem 0; } .lc svg { margin-top:-.2rem; } .lc:hover { color:var(--text); background:var(--raise); }
+  .crew { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1.25rem 3rem; align-items:center; padding:clamp(1.75rem,2.6vw,2.75rem) var(--gut); background:#0c2c40; } .crew h2 { font-size:clamp(2.2rem,1.4rem + 2.2vw,3.9rem); line-height:.95; } .crew p { color:var(--soft); font-size:1.15rem; line-height:1.45; margin-top:.6rem; max-width:60ch; } .crew p b { color:var(--text); } .join { background:#f3f7f8; color:#071e2d; font-weight:800; white-space:nowrap; gap:.6rem; } .join:hover { background:#fff; color:#071e2d; } .join svg { margin-top:-.2rem; } .crew .join { min-height:3.4rem; padding-inline:1.6rem; font-size:1.1rem; } .replays .join { background:#0c2c40; color:#fff; } .replays .join:hover { background:#14405a; color:#fff; } .replays { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem 1.1rem; margin-top:1.4rem; color:var(--soft); }
+  .now h2 { font:600 1.05rem/1.3 Overpass,sans-serif; color:var(--soft); margin-bottom:.4rem; } .now .who { font:800 clamp(2rem,1.4rem + 1.4vw,3.1rem)/.94 var(--sign); display:block; color:var(--text); text-decoration:none; overflow-wrap:anywhere; } .now a.who:hover { text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:2px; } .now p { margin-top:.5rem; } .now img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; margin-top:1rem; border-radius:6px; } .nolive .now img { max-width:60rem; } .earlier { margin-top:1.6rem; } .earlier h3 { font:600 1.05rem/1.3 Overpass,sans-serif; color:var(--soft); margin-bottom:.3rem; } .earlier a { display:block; padding:.45rem 0; color:var(--soft); text-decoration:none; } .earlier a b { display:block; font:800 1.35rem/1 var(--sign); color:var(--text); overflow-wrap:anywhere; } .earlier a:hover b { text-decoration:underline; text-underline-offset:3px; }
+  @media (min-width:901px) and (min-height:520px) and (prefers-reduced-motion:no-preference) {
+    .open { height:calc(100svh + 300vh); } .stage { position:sticky; top:0; height:100svh; overflow:hidden; display:block; } .film { position:absolute; z-index:1; left:0; top:0; width:100%; height:100%; will-change:left,top,width,height,opacity; } .words { position:absolute; inset:0; min-height:0; padding-bottom:2.2rem; }
+    .watch { position:absolute; inset:0; padding:calc(var(--bar) + 1.1rem) var(--gut) 1rem; align-content:center; grid-template-columns:min(100vw - 2*var(--gut) - 18rem,(100svh - var(--bar) - 6.4rem)*16/9) minmax(0,26rem); justify-content:space-between; } .landed .words { pointer-events:none; }
+  }
+  @media (max-width:900px) { .head { flex-direction:column; gap:1.4rem; } .skynow { display:grid; grid-template-columns:auto auto; justify-content:start; align-items:center; column-gap:1.1rem; text-align:left; padding:0; } .skynow h2 { grid-column:1/-1; } .skynow b { font-size:clamp(4.8rem,22vw,6.5rem); margin:0; } .skynow strong { font-size:1.7rem; margin-bottom:.2rem; } .skynow span { font-size:1.02rem; } }
+  @media (max-height:519px) and (min-width:600px) { .head { flex-direction:row; } .words { min-height:100svh; gap:1.5rem; } .words .head h1 { font-size:2.7rem; } .skynow b { font-size:4rem; } }
+  @media (pointer:coarse) { button.name { padding:.55rem 0; margin-bottom:-.55rem; } .pass .name { margin-top:.25rem; } .pass:not(.lead):has(.pic) .name { margin-top:-.5rem; } }
+  @media (min-width:901px) and (max-height:760px) { .earlier { display:none; }
+  }
+
+  .stay { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); background:#0c2c40; } .stay > img { width:100%; height:100%; min-height:30rem; object-fit:cover; object-position:78% 40%; display:block; } .say { padding:clamp(2.5rem,5vw,6rem) var(--gut) clamp(2.5rem,5vw,6rem) clamp(1.75rem,4vw,5rem); align-self:center; } .stay .when { color:var(--soft); margin-top:1rem; max-width:46ch; font-size:1.1rem; } .hotels { display:flex; flex-wrap:wrap; gap:1.75rem 3.5rem; margin-top:2.2rem; } .hotel b { display:block; font:800 1.6rem/1 var(--sign); } .hotel span { display:block; color:var(--soft); margin:.3rem 0 .9rem; } .hotel .btn { margin-right:.6rem; }
+
+  .log { padding:clamp(3rem,5vw,6rem) var(--gut) 5rem; min-height:80vh; } .log-top { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,26rem); gap:1.75rem 4rem; align-items:end; } #lead h2 { font-size:clamp(3rem,1.4rem + 5vw,6.4rem); } .sum { font-size:1.3rem; line-height:1.45; max-width:58ch; color:var(--soft); margin-top:1.1rem; } .sum b { color:var(--text); font-weight:800; } .sum b.e { color:var(--east); } .sum b.w { color:var(--west); } .back { background:none; border:0; padding:.5rem 0; color:var(--sea); font-weight:600; margin-bottom:.6rem; text-decoration:underline; text-underline-offset:3px; }
+  #search label, .tools h3 { display:block; font-weight:800; font-size:1.05rem; margin-bottom:.6rem; } #search div { display:flex; gap:.5rem; } .log input { width:100%; min-height:3rem; background:#fff; border:1px solid #8fa7b3; border-radius:6px; padding:.3rem .85rem .2rem; } .log input::placeholder { color:#5b7482; }
+  .tools { display:grid; grid-template-columns:minmax(0,1fr) minmax(17rem,23rem); gap:0 clamp(1.75rem,2.6vw,3.5rem); margin-top:2.5rem; align-items:start; } .months, .share { grid-column:1/-1; } .tools[hidden], .share[hidden] { display:none; }
+  .months { display:flex; gap:.35rem; overflow-x:auto; scrollbar-width:none; } .month { flex:1 0 auto; min-width:7.5rem; background:var(--water); border:0; border-radius:6px 6px 0 0; padding:.85rem 1.1rem .7rem; text-align:left; font:800 1.9rem/1 var(--sign); color:var(--soft); transition:background-color .15s ease; } .month small { display:block; font:600 1rem/1.3 Overpass,sans-serif; margin-top:.25rem; } .month:hover { background:var(--raise); color:var(--text); } .month.on { background:#071e2d; color:#fff; } .month.on small { color:#b4cad5; } .month:focus-visible { outline-offset:-4px; }
+  .share { display:flex; margin:0 calc(-1*var(--gut)) 2.2rem; color:#071e2d; border-top:.5rem solid #071e2d; } .share p { flex:var(--n) 1 0; min-width:0; display:flex; align-items:center; flex-wrap:wrap; gap:.2rem 1.4rem; padding:1.1rem var(--gut) .9rem; } .share .sw { background:#f6c24f; } .share .se { background:#3fc08f; flex-direction:row-reverse; text-align:right; } .share b { font:800 clamp(3.6rem,2rem + 4.4vw,7.5rem)/.82 var(--sign); } .share span { font-weight:800; font-size:clamp(1rem,.9rem + .35vw,1.3rem); line-height:1.25; }
+  .cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.4rem; } .wd { font-weight:800; color:var(--soft); padding:0 .2rem .15rem; } .d { position:relative; aspect-ratio:16/10; min-width:0; overflow:hidden; padding:0; border:0; border-radius:5px; background:#14405a; color:#fff; text-align:left; } .d img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .5s var(--ease); } .d:hover:not(:disabled) img { transform:scale(1.05); } .d::after { content:''; position:absolute; inset:0; background:linear-gradient(rgba(5,26,40,.62),transparent 45%,rgba(5,26,40,.8)); } .d > b, .d > em, .d .n { position:absolute; z-index:1; } .d > b { left:.6rem; top:.4rem; font:800 clamp(1.5rem,1rem + 1vw,2.4rem)/1 var(--sign); } .d em { right:.5rem; top:.5rem; font-style:normal; font-weight:800; font-size:.85rem; line-height:1.2; background:#f6c24f; color:#071e2d; border-radius:4px; padding:.22rem .5rem .12rem; } .d .n { left:.6rem; right:.4rem; bottom:.4rem; display:flex; flex-wrap:wrap; gap:0 1rem; } .d .n i { display:flex; align-items:center; gap:.35rem; font:800 clamp(1.05rem,.8rem + .6vw,1.5rem)/1.1 var(--sign); } .d .n svg { width:1.45rem; height:.6rem; } .d .n .w, .d .n .e { color:#fff; } .d .n .w svg { fill:#f6c24f; transform:scaleX(-1); } .d .n .e svg { fill:#52d3a0; }
+  .d.none { background:var(--water); color:var(--soft); } .d.none::after { display:none; } .d:disabled { background:none; box-shadow:inset 0 0 0 1px var(--line); cursor:default; } .d.none:hover:not(:disabled) { background:var(--raise); } .d.on { outline:4px solid #071e2d; outline-offset:2px; } .d:focus-visible { outline:4px solid var(--sea); outline-offset:2px; z-index:2; }
+  .key { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1.6rem; color:var(--soft); margin-top:.9rem; } .key span { display:flex; align-items:center; gap:.5rem; } .key i { width:.85rem; height:.85rem; } .key label { display:flex; align-items:center; gap:.6rem; margin-left:auto; } .key input { width:auto; min-height:2.6rem; }
+  #often h3 { margin:0 0 .15rem; font-size:1rem; line-height:1.5; } #often .often { display:grid; gap:.4rem; } #often button { position:relative; overflow:hidden; display:flex; align-items:flex-end; justify-content:space-between; gap:.8rem; width:100%; aspect-ratio:16/5.4; border:0; border-radius:5px; padding:.6rem .8rem .5rem; background:#14405a; color:#fff; text-align:left; } #often img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 62%; transition:transform .5s var(--ease); } #often button:hover img { transform:scale(1.05); } #often button::after { content:''; position:absolute; inset:0; background:linear-gradient(transparent,rgba(5,26,40,.86)); } #often span, #often b { position:relative; z-index:1; } #often span { font:800 1.55rem/1 var(--sign); overflow-wrap:anywhere; } #often b { color:#fff; font-weight:600; white-space:nowrap; }
+  #view .often button { display:flex; justify-content:space-between; align-items:baseline; gap:.8rem; width:100%; background:none; border:0; min-height:2.35rem; padding:.2rem 0 0; text-align:left; } #view .often button span { font:800 1.25rem/1.05 var(--sign); overflow-wrap:anywhere; } #view .often button:hover span { text-decoration:underline; text-underline-offset:3px; } #view .often b, #view .often small { color:var(--soft); font-weight:600; font-size:1rem; white-space:nowrap; } #view .often { max-width:34rem; margin-top:1rem; }
+  .day { margin-top:3.75rem; } .day h2 { display:flex; flex-wrap:wrap; gap:.3rem 1rem; align-items:baseline; padding-bottom:1.2rem; font-size:clamp(1.9rem,1.3rem + 1.4vw,2.9rem); } .day h2 span { color:var(--soft); font:400 1.1rem/1 Overpass,sans-serif; } .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,17.5rem),1fr)); gap:2.25rem 1.4rem; }
+  .pass { display:flex; flex-direction:column; min-width:0; } .pic { display:block; width:100%; aspect-ratio:16/9; padding:0; border:0; background:var(--raise); cursor:zoom-in; overflow:hidden; border-radius:5px; } .pic img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .5s var(--ease); } .pic:hover img { transform:scale(1.025); } .pass.lead { grid-column:span 2; grid-row:span 2; } .lead .pic { flex:1; aspect-ratio:auto; min-height:20rem; }
+  .name { background:none; border:0; padding:0; font:800 1.65rem/.98 var(--sign); text-align:left; margin-top:.8rem; display:block; overflow-wrap:anywhere; } .lead .name { font-size:clamp(2.2rem,1.5rem + 1.8vw,3.4rem); } button.name:hover { text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:2px; } .meta { margin-top:.25rem; } .meta b { font-weight:600; } .wx { color:var(--soft); font-size:.95rem; } .pass:not(:has(.pic)) { border-top:2px solid var(--line); } .pass:not(:has(.pic)) .name { margin-top:.7rem; }
+  .lb { position:fixed; inset:0; background:rgba(3,16,25,.95); color:#f2f7f8; display:none; align-items:center; justify-content:center; flex-direction:column; gap:1rem; padding:1rem; z-index:30; cursor:zoom-out; } .lb.on { display:flex; } .lb img { width:min(100%,(100svh - 8rem)*16/9); border-radius:4px; } .lb div { text-align:center; } .lb button { position:absolute; top:1rem; right:1rem; }
+  @media (max-width:1150px) { .tools { grid-template-columns:minmax(0,1fr); } #often { margin-top:2.25rem; } #often .often { grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr)); } }
+  @media (max-width:900px) { .film::after { background:linear-gradient(rgba(5,26,40,.74),rgba(5,26,40,.5) 30%,transparent 48%,rgba(5,26,40,.3) 60%,rgba(5,26,40,.86)); } .words h1 { font-size:clamp(3.3rem,15vw,6rem); } .foot { grid-template-columns:1fr; } .watch, .watch.nolive { grid-template-columns:1fr; padding-top:0; } .player { margin:0 calc(-1*var(--gut)); border-radius:0; } .now { padding-top:.6rem; } .stay { grid-template-columns:1fr; } .stay > img { min-height:0; aspect-ratio:16/10; } .say { padding:2rem var(--gut) 3rem; } .log-top { grid-template-columns:1fr; } }
+  @media (max-width:620px) {   .month { min-width:6.4rem; } .share p { flex-direction:column; align-items:flex-start; flex-wrap:nowrap; } .share .se { flex-direction:column; align-items:flex-end; } .cal { gap:.25rem; } .d { aspect-ratio:auto; min-height:3.9rem; } .d::after { display:none; } .d > b { left:.35rem; top:.3rem; font-size:1.25rem; } .d em { display:none; } .d.today { box-shadow:inset 0 0 0 2px #f6c24f; } .d .n { left:.35rem; right:.1rem; bottom:.2rem; gap:0 .45rem; } .d .n i { font-size:1.05rem; gap:0; } .d .n svg { display:none; } .d .n .w { color:#f6c24f; } .d .n .e { color:#6fe0b4; } .key label { margin-left:0; } .sum { font-size:1.15rem; } .grid { gap:1.9rem 1rem; } .pass.lead { grid-column:auto; grid-row:auto; } .lead .pic { flex:none; aspect-ratio:16/9; min-height:0; } .acts .btn { flex:1; justify-content:center; padding-inline:.8rem; white-space:nowrap; } .tabs h2 { flex-basis:100%; margin:.3rem 0 .1rem; } .live-tools { flex-basis:100%; margin-left:-.75rem; } .crew { grid-template-columns:1fr; } .crew .join { justify-content:center; } .cam { padding-inline:.5rem; white-space:nowrap; } .cam:first-of-type { margin-left:-.5rem; }
+    .pass:not(.lead):has(.pic) { display:grid; grid-template-columns:43% minmax(0,1fr); gap:.9rem; align-items:start; } .pass:not(.lead) .name { margin-top:0; font-size:1.4rem; } .day { margin-top:3rem; } }
+</style>
+<script>if (/[?&](ship|date|month)=/.test(location.search)) document.documentElement.classList.add('direct');   // links to a ship, day or month go straight to the log</script>
+</head>
+<body class="over">
+<header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" aria-current="page">Ships Under the Bridge</a><a href="/upcoming">Upcoming</a><a href="/traffic">Traffic</a><a href="/map">Live map</a><a href="/3d">3D view</a><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+<main>
+  <section class="open" id="open"><div class="stage" id="stage">
+    <div class="film" id="film" aria-hidden="true"><img id="still" alt=""></div>
+    <div class="words" id="words">
+      <div class="head"><h1>Ships Under the Mackinac Bridge</h1>
+        <section class="skynow" id="wx" aria-label="Weather at the bridge now" hidden><h2>At the bridge now</h2><b id="wxTemp"></b><div><strong id="wxSky"></strong><span id="wxWind"></span><span id="wxFeel"></span><em id="wxTry" hidden>Trying out this weather</em></div></section></div>
+      <div class="foot">
+        <div class="next"><h2>Next at the bridge</h2><div id="nextShip">Checking</div></div>
+        <div class="acts"><a class="btn book" id="toLive" href="#watch">Watch live</a><a class="btn" href="/map">See the live map</a></div>
+        <p class="drawn">The Paul R. Tregurtha passing, in our 3D view. <a href="/3d">Open the 3D view</a></p>
+      </div>
+    </div>
+    <div class="watch nolive" id="watch">
+      <section class="live" id="live" hidden aria-label="Watch live">
+        <div class="player" id="player"></div>
+        <div class="tabs" id="liveTabs"><h2><span class="dot" aria-hidden="true"></span>Watch live</h2><div class="live-tools" id="liveTools"></div></div>
+      </section>
+      <div class="now" id="now"><div id="lastBox" hidden><h2>Last to pass</h2><div id="lastShip"></div><div class="earlier" id="earlier" hidden></div></div></div>
+    </div>
+  </div></section>
+
+  <section class="crew" id="crew" aria-label="Channel membership">
+    <div><h2>Missed a ship? Watch her whole pass</h2><p>Members of our YouTube channel can replay every ship under the bridge, from start to finish, whenever they like. It comes with the <b>Captain</b> level, <b>$1.99 a month</b>.</p></div>
+    <a class="btn join" href="https://www.youtube.com/channel/UCfNWUHvOsckqB-h6OMZBUMg/join" target="_blank" rel="noopener"><svg viewBox="0 0 24 17" width="24" height="17" aria-hidden="true"><rect width="24" height="17" rx="4.5" fill="#e3261b"/><path d="M9.6 4.8v7.4l6.4-3.7z" fill="#fff"/></svg>Become a member</a>
   </section>
+
+  <section class="straits" id="straits" aria-label="Ships near the bridge now"></section>
 
   <section class="stay" id="stay" aria-label="Stay by the bridge">
-    <h2>Watch the ships from your room</h2>
-    <p class="when" id="stayWhen"></p>
-    <div class="hotels">
-      <div class="hotel"><b>Riviera Motel</b><span>Mackinaw City, the motel this camera is on</span>
-        <a class="book" data-hotel="Riviera Motel" data-kind="book" href="https://resnexus.com/resnexus/reservations/book/D921E5B7-4734-454B-ADD0-88D2D895548F" target="_blank" rel="noopener">Book a room</a><a data-hotel="Riviera Motel" href="https://shadowofthebridge.com/" target="_blank" rel="noopener">Website</a></div>
-      <div class="hotel"><b>American Boutique Inn</b><span>Mackinaw City</span>
-        <a class="book" data-hotel="American Boutique Inn" data-kind="book" href="https://resnexus.com/resnexus/reservations/book/DA3BCAA2-7A25-47A8-9A28-D1EB744FDC69" target="_blank" rel="noopener">Book a room</a><a data-hotel="American Boutique Inn" href="https://americanboutiquemackinaw.com/" target="_blank" rel="noopener">Website</a></div>
-    </div>
+    <img src="/open/from-the-motel.webp" alt="The Mackinac Bridge in low sun, seen by the camera on the Riviera Motel" width="1280" height="686" loading="lazy">
+    <div class="say"><h2>Watch the ships from your room</h2>
+      <p class="when" id="stayWhen"></p>
+      <div class="hotels">
+        <div class="hotel"><b>Riviera Motel</b><span>Mackinaw City, the motel this camera is on</span>
+          <a class="btn book" data-hotel="Riviera Motel" data-kind="book" href="https://resnexus.com/resnexus/reservations/book/D921E5B7-4734-454B-ADD0-88D2D895548F" target="_blank" rel="noopener">Book a room</a><a class="btn" data-hotel="Riviera Motel" href="https://shadowofthebridge.com/" target="_blank" rel="noopener">Website</a></div>
+        <div class="hotel"><b>American Boutique Inn</b><span>Mackinaw City</span>
+          <a class="btn book" data-hotel="American Boutique Inn" data-kind="book" href="https://resnexus.com/resnexus/reservations/book/DA3BCAA2-7A25-47A8-9A28-D1EB744FDC69" target="_blank" rel="noopener">Book a room</a><a class="btn" data-hotel="American Boutique Inn" href="https://americanboutiquemackinaw.com/" target="_blank" rel="noopener">Website</a></div>
+      </div></div>
   </section>
 
-  <div class="bar">
-    <div class="months" id="months" role="tablist" aria-label="Month"></div>
-    <form class="search" id="search"><input id="q" type="search" placeholder="Find a ship" aria-label="Find a ship by name" autocomplete="off"></form>
-  </div>
+  <section class="log log-side" id="log" aria-label="Every pass">
+    <div class="log-top"><div id="lead"><p class="soft">Loading…</p></div>
+      <form id="search" role="search"><label for="q">Find a ship</label><div><input id="q" type="search" placeholder="Name on the hull" autocomplete="off"><button class="btn" type="submit">Find</button></div></form></div>
+    <div class="tools" id="tools">
+      <div class="months" id="months" role="tablist" aria-label="Month"></div>
+      <div class="share" id="share" hidden></div>
+      <div id="cal"></div>
+      <div id="often"></div>
+    </div>
+    <div id="view"></div>
+    <div class="note">Every freighter that passed under the bridge, with a picture from the live Freighter Cam and the weather when it went by. Times are local (Eastern). Ships are counted when they cross under the bridge, from the AIS signals they broadcast. Pictures are a frame from the Freighter Cam at that moment; at night the camera rests on its home view. The oldest pictures are retired after about a year, but every pass stays listed.</div>
+  </section>
+</main>
 
-  <div id="view"><div class="status">Loading…</div></div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Picture"><button type="button" class="btn" id="lbX">Close</button><img id="lbImg" alt=""><div id="lbCap"></div></div>
 
-  <div class="note">Ships are counted when they cross under the bridge, from the AIS signals they broadcast. Pictures are a frame from the Freighter Cam at that moment; at night the camera rests on its home view. The oldest pictures are retired after about a year, but every pass stays listed.</div>
-</div>
-
-<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Picture"><img id="lbImg" alt=""><div id="lbCap"></div></div>
-
+<script src="/weather.js"></script>
+<script src="/flight.js"></script>
+<script src="/livecam.js"></script>
 <script>
 const TZ = 'America/Detroit';
 const $ = id => document.getElementById(id);
@@ -138,9 +131,10 @@ const fmtDay = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long',
 const fmtDayYear = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 const fmtTime = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 const fmtYmd = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const fmtHM = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 const monthName = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 15)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
 const shortMonth = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 15)).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
-const WX = { '01': '☀️', '02': '🌤️', '03': '⛅', '04': '☁️', '09': '🌧️', '10': '🌦️', '11': '⛈️', '13': '🌨️', '50': '🌫️' };
+
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -158,9 +152,9 @@ function go(next, push = true) {
   if (state.day) state.month = state.day.slice(0, 7);
   const p = new URLSearchParams();
   if (state.ship) p.set('ship', state.ship); else if (state.day) p.set('date', state.day); else if (state.month) p.set('month', state.month);
-  if (push) history.pushState(null, '', location.pathname + (p.toString() ? '?' + p : ''));
+  if (push) history[push === 'replace' ? 'replaceState' : 'pushState'](null, '', location.pathname + (p.toString() ? '?' + p : ''));
   // Picking a month or a day keeps the page where it is; opening or leaving a ship goes to its details
-  load().then(() => { if (state.ship || wasShip) $('view').scrollIntoView({ block: 'start' }); });
+  load().then(() => { if (state.ship || wasShip) $('log').scrollIntoView({ block: 'start' }); });
 }
 window.addEventListener('popstate', () => { readUrl(); load(); });
 
@@ -173,7 +167,7 @@ async function load() {
     if (!r.ok) throw new Error(r.status);
     d = await r.json();
   } catch (e) {
-    $('view').replaceChildren(el('div', 'status', 'Could not load the passes right now. Try again in a minute.'));
+    $('lead').replaceChildren(el('div', 'status', 'Could not load the passes right now. Try again in a minute.'));
     timer = setTimeout(load, 60000);
     return;
   }
@@ -185,119 +179,115 @@ async function load() {
 }
 
 function renderMonths(d) {
-  const box = $('months'); box.replaceChildren();
-  (d.months || []).forEach(m => {
-    const b = el('button', 'chip' + (!d.ship && m.month === d.month ? ' on' : ''), shortMonth(m.month));
-    b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', !d.ship && m.month === d.month);
-    b.appendChild(el('small', null, m.passes));
+  const box = $('months'), list = [...(d.months || [])].reverse(); box.replaceChildren();
+  list.forEach(m => {
+    const on = !d.ship && m.month === d.month, b = el('button', 'month' + (on ? ' on' : ''), shortMonth(m.month).slice(0, 3));
+    b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', on);
+    b.append(el('small', null, m.passes + (m.passes === 1 ? ' pass' : ' passes'))); b.setAttribute('aria-label', monthName(m.month) + ', ' + m.passes + ' passes');
     b.onclick = () => go({ month: m.month });
     box.appendChild(b);
   });
+  const on = box.querySelector('.on'); if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - box.clientWidth / 2;
 }
 
-function metric(label, big, detail, txt) {
-  const m = el('div', 'metric'); m.append(el('p', 'label', label)); const b = el('p', txt ? 'big txt' : 'big'); if (big instanceof Node) b.append(big); else b.textContent = big; m.append(b);
-  if (detail) { const p = el('p', 'detail'); if (detail instanceof Node) p.append(detail); else p.textContent = detail; m.append(p); }
-  return m;
+// The site matches whole names only, so part of a name is looked up in every month's passes
+async function similar(d, box) {
+  const want = d.ship.replace(/[^A-Za-z0-9]/g, '').toUpperCase(), count = {};
+  try {
+    const all = want ? await Promise.all((d.months || []).map(m => fetch('/api/passages?month=' + m.month).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }))) : [];
+    all.forEach(x => x.passes.forEach(p => { if (p.name.replace(/[^A-Za-z0-9]/g, '').toUpperCase().includes(want)) count[p.name] = (count[p.name] || 0) + 1; }));
+  } catch (e) { if (state.ship === d.ship) box.textContent = 'Could not search right now. Try again in a minute.'; return; }
+  if (state.ship !== d.ship) return;   // moved on while searching
+  const names = Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b));
+  if (names.length === 1) return go({ ship: names[0] }, 'replace');
+  if (!names.length) { box.textContent = 'No ship with that in its name has passed. Check the spelling on the banner.'; return; }
+  const list = el('div', 'often');
+  names.slice(0, 30).forEach(n => { const b = el('button'); b.type = 'button'; b.append(el('span', null, n), el('small', null, count[n] + (count[n] === 1 ? ' pass' : ' passes'))); b.onclick = () => go({ ship: n }); list.append(b); });
+  box.replaceChildren(el('p', null, names.length + ' ships have that in their name.'), list);
 }
 
-// A month calendar: each day shows how many ships passed and opens that day
-let allPasses = null;   // the month's full list, kept while one day of it is shown
+// The month as one band: gold is the share that went to Lake Michigan, green the share that went to Lake Huron
+function share(s) {
+  const box = $('share'); box.hidden = !s.passes; if (!s.passes) return;
+  box.replaceChildren(...[['sw', s.westbound || 0, '← Westbound, to Lake Michigan'], ['se', s.eastbound || 0, 'Eastbound, to Lake Huron →']].map(([c, n, t]) => { const p = el('p', c); p.style.setProperty('--n', Math.max(n, s.passes * .22)); p.append(el('b', null, n), el('span', null, t)); return p; }));
+}
+// How far a pass was from midday: the picture nearest to it shows the most
+const HULL = '<svg viewBox="0 0 54 21" aria-hidden="true"><path d="M1 2h38l14 8.5-14 8.5H1z"/></svg>', midday = p => { const [h, m] = fmtHM.format(p.at).split(':').map(Number); return Math.abs(h + m / 60 - 13); };
+// The month as a wall calendar: each day has a picture the Freighter Cam took that day, and how many ships went each way
 function calendar(d) {
-  const box = el('div', 'cal');
-  const head = el('div', 'head'); head.append(el('h2', null, 'Pick a day · ships that passed'));
-  const pick = el('input'); pick.type = 'date'; pick.setAttribute('aria-label', 'Go to a date');
-  const months = d.months || [];
-  if (months.length) pick.min = months[months.length - 1].month + '-01';
-  pick.max = fmtYmd.format(Date.now());
-  pick.value = state.day || '';
-  pick.onchange = () => { if (/^\d{4}-\d{2}-\d{2}$/.test(pick.value)) go({ day: pick.value }); };
-  head.append(pick); box.append(head);
-  const counts = {};
-  (allPasses || d.passes).forEach(p => { const k = fmtYmd.format(p.at); counts[k] = (counts[k] || 0) + 1; });
-  const [y, m] = d.month.split('-').map(Number);
-  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const todayYmd = fmtYmd.format(Date.now());
-  const grid = el('div', 'grid7');
-  ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(n => grid.append(el('div', 'dow', n)));
-  for (let i = 0; i < first; i++) grid.append(el('div'));
+  const box = el('div'), by = {}, [y, m] = d.month.split('-').map(Number), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), todayYmd = fmtYmd.format(Date.now());
+  d.passes.forEach(p => { const k = fmtYmd.format(p.at); (by[k] = by[k] || []).push(p); });
+  const most = Math.max(0, ...Object.values(by).map(l => l.length)), grid = el('div', 'cal'), pictures = !matchMedia('(max-width:620px)').matches;
+  ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach(n => { const h = el('span', 'wd', n.slice(0, 3)); h.setAttribute('aria-hidden', 'true'); grid.append(h); });
   for (let day = 1; day <= days; day++) {
-    const ymd = d.month + '-' + String(day).padStart(2, '0'), n = counts[ymd] || 0;
-    const b = el('button', 'd' + (ymd === state.day ? ' on' : '')); b.type = 'button';
-    b.append(el('b', null, day), el('small', null, n ? '🚢 ' + n : ''));
-    b.setAttribute('aria-label', fmtDay.format(new Date(ymd + 'T12:00:00Z')) + ': ' + n + (n === 1 ? ' ship' : ' ships'));
+    const ymd = d.month + '-' + String(day).padStart(2, '0'), list = by[ymd] || [], n = list.length, e = list.filter(p => p.direction === 'eastbound').length, noon = new Date(ymd + 'T12:00:00Z'), pic = list.filter(p => p.photo).sort((a, b) => midday(a) - midday(b))[0];
+    const b = el('button', 'd' + (ymd === state.day ? ' on' : '') + (n ? '' : ' none') + (ymd === todayYmd ? ' today' : '')); b.type = 'button'; if (day === 1) b.style.gridColumnStart = first + 1;
+    if (pic && pictures) { const i = el('img'); i.loading = 'lazy'; i.alt = ''; i.src = pic.photo; i.onerror = () => i.remove(); b.append(i); }
+    b.append(el('b', null, day)); if (n && n === most && most > 1) b.append(el('em', null, 'Busiest')); else if (ymd === todayYmd) b.append(el('em', null, 'Today'));
+    if (n) { const c = el('span', 'n'); [['w', n - e], ['e', e]].forEach(([k, v]) => { if (v) { const x = el('i', k); x.innerHTML = HULL; x.append(v); c.append(x); } }); b.append(c); }
+    b.setAttribute('aria-label', fmtDay.format(noon) + ': ' + n + (n === 1 ? ' ship' : ' ships') + (n ? ', ' + e + ' eastbound, ' + (n - e) + ' westbound' : ''));
     if (ymd === state.day) b.setAttribute('aria-pressed', 'true');
     if (ymd > todayYmd) b.disabled = true;
     else b.onclick = () => go(ymd === state.day ? { month: d.month } : { day: ymd });
     grid.append(b);
   }
-  box.append(grid);
-  return box;
+  const key = el('div', 'key'); key.append(el('span', null, 'Pick a day to see its ships.'));
+  const pick = el('input'), label = el('label', null, 'Go to a date'); pick.type = 'date'; label.append(pick);
+  const months = d.months || [];
+  if (months.length) pick.min = months[months.length - 1].month + '-01';
+  pick.max = todayYmd; pick.value = state.day || '';
+  pick.onchange = () => { if (/^\d{4}-\d{2}-\d{2}$/.test(pick.value)) go({ day: pick.value }); };
+  key.append(label); box.append(grid, key); return box;
 }
 
+const ships = n => n + (n === 1 ? ' ship' : ' ships');
+function sentence(...parts) { const p = el('p', 'sum'); parts.forEach(x => p.append(Array.isArray(x) ? el('b', x[1], x[0]) : x)); return p; }
 function render(d) {
-  allPasses = d.passes;
-  const v = $('view'); v.replaceChildren();
-  const s = d.summary || { passes: 0 };
-  if (d.ship) {
-    const back = el('button', 'back', '← Back to ' + (d.months && d.months[0] ? monthName(d.months[0].month) : 'the months'));
-    back.onclick = () => { $('q').value = ''; go({}); };
-    v.append(back);
-  }
-  const split = el('span'); split.append(el('b', 'e', s.eastbound || 0), ' east · ', el('b', 'w', s.westbound || 0), ' west');
-  const cards = el('div', 'cards');
-  if (d.ship) {
-    const first = d.passes.length ? d.passes[d.passes.length - 1].at : null;
-    cards.append(metric('Ship', d.passes.length ? d.passes[0].name : d.ship, null, true),
-      metric('Times passed', s.passes, split),
-      metric('Last seen', d.passes.length ? fmtDayYear.format(d.passes[0].at) : '—', d.passes.length ? fmtTime.format(d.passes[0].at) : '', true),
-      metric('First on record', first ? fmtDayYear.format(first) : '—', null, true));
-  } else if (state.day && d.month === state.day.slice(0, 7)) {
-    // One day of the month: count it here from the month's passes
-    const today = d.passes.filter(p => fmtYmd.format(p.at) === state.day);
-    const e = today.filter(p => p.direction === 'eastbound').length;
-    const daySplit = el('span'); daySplit.append(el('b', 'e', e), ' east · ', el('b', 'w', today.length - e), ' west');
-    const back = el('button', 'back', '← All of ' + monthName(d.month));
-    back.onclick = () => go({ month: d.month });
-    v.append(back);
-    cards.append(metric(fmtDayYear.format(new Date(state.day + 'T12:00:00Z')), today.length, daySplit),
-      metric('Different ships', new Set(today.map(p => p.name)).size),
-      metric('First of the day', today.length ? fmtTime.format(today[today.length - 1].at) : '—', today.length ? today[today.length - 1].name : '', true),
-      metric('With a picture', today.filter(p => p.photo).length));
-    d = Object.assign({}, d, { passes: today, summary: Object.assign({}, s, { topShips: [] }) });
-  } else {
-    cards.append(metric(monthName(d.month), s.passes, split),
-      metric('Different ships', s.ships || 0),
-      metric('Busiest day', s.busiestDay ? s.busiestDay.passes : '—', s.busiestDay ? fmtDay.format(new Date(s.busiestDay.date + 'T12:00:00Z')) : ''),
-      metric('With a picture', s.photos || 0));
-  }
-  v.append(cards);
-  if (!d.ship && d.month) v.append(calendar(d));
-
-  const top = (d.summary || {}).topShips || [];
+  const v = $('view'), top_ = $('lead'); v.replaceChildren(); top_.replaceChildren(); $('tools').hidden = !!d.ship;
+  const s = d.summary || { passes: 0 }, all = d.passes, latest = d.months && d.months[0] && d.months[0].month;
+  if (!d.ship && d.month === latest && all.length) showLast(all[0], all.slice(1, 4));
+  $('cal').replaceChildren(...(!d.ship && d.month ? [calendar(d)] : []));
+  const top = s.topShips || []; if (!d.ship) share(s);
+  $('often').replaceChildren();
   if (!d.ship && top.length) {
-    const t = el('div', 'top'); t.append(el('h2', null, 'Most frequent this month'));
-    const list = el('div', 'list');
-    top.forEach(x => { const b = el('button', 'chip', x.name); b.type = 'button'; b.append(el('b', null, '×' + x.passes)); b.onclick = () => go({ ship: x.name }); list.append(b); });
-    t.append(list); v.append(t);
+    const list = el('div', 'often'); $('often').append(el('h3', null, 'Most frequent this month'), list);
+    top.slice(0, 6).forEach(x => { const b = el('button'), pic = all.filter(p => p.name === x.name && p.photo).sort((a, c) => midday(a) - midday(c))[0]; b.type = 'button'; if (pic) { const i = el('img'); i.loading = 'lazy'; i.alt = ''; i.src = pic.photo; i.onerror = () => i.remove(); b.append(i); } b.append(el('span', null, x.name), el('b', null, x.passes + ' passes')); b.onclick = () => go({ ship: x.name }); list.append(b); });
+  }
+  let passes = all;
+  // Members can watch these passes on YouTube
+  const replays = text => { const p = el('div', 'replays'), a = document.querySelector('.crew .join').cloneNode(true); a.lastChild.textContent = 'Watch as a member'; p.append(a, el('span', null, text)); top_.append(p); };
+  const back = (text, next) => { const b = el('button', 'back', text); b.type = 'button'; b.onclick = next; top_.append(b); };
+  if (d.ship) {
+    back('Back to ' + (latest ? monthName(latest) : 'the months'), () => { $('q').value = ''; go({}); });
+    top_.append(el('h2', null, all.length ? all[0].name : d.ship));
+    if (all.length) top_.append(sentence('Passed the bridge ', [s.passes + (s.passes === 1 ? ' time' : ' times')], ': ', [String(s.eastbound || 0), 'e'], ' eastbound and ', [String(s.westbound || 0), 'w'], ' westbound. Last seen ', [fmtDayYear.format(all[0].at) + ', ' + fmtTime.format(all[0].at)], '. First on record ', [fmtDayYear.format(all[all.length - 1].at)], '.'));
+    if (all.length) replays('Her full passes are on our YouTube channel, for Captain members.');
+  } else if (state.day && d.month === state.day.slice(0, 7)) {
+    passes = all.filter(p => fmtYmd.format(p.at) === state.day);
+    const e = passes.filter(p => p.direction === 'eastbound').length, pics = passes.filter(p => p.photo).length;
+    back('All of ' + monthName(d.month), () => go({ month: d.month }));
+    top_.append(el('h2', null, fmtDay.format(new Date(state.day + 'T12:00:00Z'))));
+    if (passes.length) top_.append(sentence([ships(passes.length)], ' passed, ', [String(new Set(passes.map(p => p.name)).size)], ' different: ', [String(e), 'e'], ' eastbound and ', [String(passes.length - e), 'w'], ' westbound. The first was ', [passes[passes.length - 1].name], ' at ', [fmtTime.format(passes[passes.length - 1].at)], '. ' + (pics === passes.length ? 'All have a picture.' : pics + ' of them have a picture.')));
+    if (passes.length) replays('Full passes are on our YouTube channel, for Captain members.');
+  } else if (d.month) {
+    top_.append(el('h2', null, monthName(d.month)));
+    if (s.passes) top_.append(sentence([s.passes + (s.passes === 1 ? ' pass' : ' passes')], ' by ', [String(s.ships || 0)], ' different ships. ', ...(s.busiestDay ? ['The busiest day was ', [fmtDay.format(new Date(s.busiestDay.date + 'T12:00:00Z'))], ' with ', [ships(s.busiestDay.passes)], '. '] : []), (s.photos || 0) + ' have a picture.'));
   }
 
-  if (!d.passes.length) { v.append(el('div', 'empty', d.ship ? 'No passes found for that name. Try part of the name as it shows on the banner.' : state.day ? 'No ships passed the bridge that day.' : 'No passes recorded this month yet.')); return; }
+  if (!passes.length) { const box = el('div', 'empty', d.ship ? 'Looking for ships with that in their name.' : state.day ? 'No ships passed the bridge that day.' : 'No passes recorded this month yet.'); box.setAttribute('role', 'status'); v.append(box); if (d.ship) similar(d, box); return; }
 
-  // Group by local day, newest first
+  // Group by local day (a ship's own page by month), newest first; the newest pass with a picture leads
   const days = [];
-  d.passes.forEach(p => {
-    const key = fmtYmd.format(p.at);
+  passes.forEach(p => {
+    const key = fmtYmd.format(p.at).slice(0, d.ship ? 7 : 10);
     if (!days.length || days[days.length - 1].key !== key) days.push({ key, at: p.at, list: [] });
     days[days.length - 1].list.push(p);
   });
-  days.forEach(day => {
+  days.forEach((day, i) => {
     const sec = el('section', 'day');
-    const h = el('h2', null, d.ship ? fmtDayYear.format(day.at) : fmtDay.format(day.at));
-    h.append(el('span', null, day.list.length + (day.list.length === 1 ? ' ship' : ' ships')));
-    sec.append(h);
+    if (!(state.day && !d.ship)) { const h = el('h2', null, d.ship ? monthName(day.key) : fmtDay.format(day.at)); h.append(el('span', null, d.ship ? day.list.length + (day.list.length === 1 ? ' pass' : ' passes') : ships(day.list.length))); sec.append(h); }
     const grid = el('div', 'grid');
-    day.list.forEach(p => grid.append(passCard(p, !!d.ship)));
+    day.list.forEach((p, j) => { const c = passCard(p, !!d.ship); if (!i && !j && p.photo) c.classList.add('lead'); grid.append(c); });
     sec.append(grid); v.append(sec);
   });
 }
@@ -309,16 +299,16 @@ function passCard(p, onShipPage) {
   if (p.photo) {
     const b = el('button', 'pic'); b.type = 'button'; b.setAttribute('aria-label', 'Enlarge the picture of ' + p.name);
     const img = el('img'); img.src = p.photo; img.loading = 'lazy'; img.alt = p.name + ' passing the Mackinac Bridge';
-    img.onerror = () => { b.remove(); };
+    img.onerror = () => { b.remove(); c.classList.remove('lead'); };
     b.append(img);
-    b.onclick = () => openLb(p.photo, p.name + ' · ' + (east ? 'eastbound' : 'westbound') + ' · ' + fmtDayYear.format(p.at) + ', ' + when + wxText(p.weather, ' · '));
+    b.onclick = () => openLb(p.photo, p.name + ', ' + (east ? 'eastbound' : 'westbound') + ', ' + fmtDayYear.format(p.at) + ', ' + when + wxText(p.weather, '. '));
     c.append(b);
   }
-  const info = el('div', 'info');
-  const n = el('button', 'name', p.name); n.type = 'button'; n.title = 'All passes of ' + p.name;
-  if (onShipPage) n.disabled = true; else n.onclick = () => go({ ship: p.name });
+  const info = el('div');
+  const n = onShipPage ? el('h3', 'name', fmtDay.format(p.at)) : el('button', 'name', p.name);
+  if (!onShipPage) { n.type = 'button'; n.title = 'All passes of ' + p.name; } if (!onShipPage) n.onclick = () => go({ ship: p.name });
   info.append(n);
-  const meta = el('div', 'meta'); meta.append(el('b', east ? 'e' : 'w', east ? '→ Eastbound' : '← Westbound'), el('span', null, when));
+  const meta = el('div', 'meta'); meta.append(el('b', east ? 'e' : 'w', east ? '→ Eastbound' : '← Westbound'), ', ' + when);
   info.append(meta);
   const wt = wxText(p.weather, '');
   if (wt) info.append(el('div', 'wx', wt));
@@ -327,38 +317,58 @@ function passCard(p, onShipPage) {
 }
 function wxText(w, lead) {
   if (!w || w.tempF == null) return '';
-  const icon = WX[String(w.icon || '').slice(0, 2)] || '';
-  let t = (icon ? icon + ' ' : '') + w.tempF + '°F' + (w.desc ? ', ' + w.desc : '');
+  let t = w.tempF + '°F' + (w.desc ? ', ' + w.desc : '');
   if (w.windMph != null) t += ', wind ' + w.windMph + (w.gustMph && w.gustMph > w.windMph ? '–' + w.gustMph : '') + ' mph';
   return lead + t;
 }
 
-function openLb(src, cap) { $('lbImg').src = src; $('lbImg').alt = cap; $('lbCap').textContent = cap; $('lb').classList.add('on'); }
-$('lb').onclick = () => $('lb').classList.remove('on');
-document.addEventListener('keydown', e => { if (e.key === 'Escape') $('lb').classList.remove('on'); });
-$('search').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) go({ ship: q }); };
+let lbFrom = null;
+function openLb(src, cap) { lbFrom = document.activeElement; $('lbImg').src = src; $('lbImg').alt = cap; $('lbCap').textContent = cap; $('lb').classList.add('on'); $('lbX').focus(); }
+function closeLb() { if (!$('lb').classList.contains('on')) return; $('lb').classList.remove('on'); if (lbFrom) lbFrom.focus({ preventScroll: true }); }
+$('lb').onclick = closeLb;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLb(); if (e.key === 'Tab' && $('lb').classList.contains('on')) { e.preventDefault(); $('lbX').focus(); } });
+$('search').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (/[A-Za-z0-9]/.test(q)) go({ ship: q }); };
 
 // Watch live: the channel's streams, found by the tracker (their video IDs change when a stream restarts).
 // The first one (Freighter Cam) starts playing by itself, muted: browsers only autoplay muted video.
-let liveCam = null;
+let liveCam = null; const livePlayer = LiveCam.player($('player'), { tools: $('liveTools'), words: true });
 function showCam(c) {
   liveCam = c.key;
-  document.querySelectorAll('#liveTabs .chip').forEach(b => { const on = b.dataset.key === c.key; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  const f = document.createElement('iframe');
-  f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(c.videoId) + '?autoplay=1&mute=1&playsinline=1&rel=0';
-  f.title = c.label + ' live stream'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
-  $('player').replaceChildren(f);
+  document.querySelectorAll('#liveTabs .cam').forEach(b => { const on = b.dataset.key === c.key; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  livePlayer.play(c.videoId, c.label + ' live stream');
 }
 async function loadLive() {
   try {
     const r = await fetch('/api/live-streams');
     const cams = r.ok ? (await r.json()).cams || [] : [];
-    if (!cams.length) { $('live').hidden = true; return; }
-    const tabs = $('liveTabs'); tabs.querySelectorAll('.chip').forEach(b => b.remove());
-    cams.forEach(c => { const b = el('button', 'chip', c.label); b.type = 'button'; b.dataset.key = c.key; b.setAttribute('role', 'tab'); b.onclick = () => showCam(c); tabs.append(b); });
-    $('live').hidden = false;
-    showCam(cams.find(c => c.key === liveCam) || cams[0]);
-  } catch (e) { $('live').hidden = true; }
+    if (!cams.length) { $('live').hidden = true; $('watch').classList.add('nolive'); return; }
+    const tabs = $('liveTabs'); tabs.querySelectorAll('.cam').forEach(b => b.remove());
+    cams.forEach(c => { const b = el('button', 'cam', c.label); b.type = 'button'; b.dataset.key = c.key; b.setAttribute('role', 'tab'); b.onclick = () => showCam(c); $('liveTools').before(b); });
+    $('live').hidden = false; $('watch').classList.remove('nolive');
+    const first = cams.find(c => c.key === liveCam) || cams[0]; tabs.querySelector('[data-key="' + CSS.escape(first.key) + '"]').classList.add('on');
+    flight.live.then(() => { if (!liveCam) showCam(first); });
+  } catch (e) { $('live').hidden = true; $('watch').classList.add('nolive'); }
+}
+
+// Beside the video: the next ship our antenna hears coming, and the newest pass
+function showLast(p, before) {
+  const east = p.direction === 'eastbound', a = el('a', 'who', p.name); a.href = '/passages?ship=' + encodeURIComponent(p.name); a.onclick = e => { e.preventDefault(); go({ ship: p.name }); };
+  const line = el('p'); line.append(el('b', east ? 'e' : 'w', east ? '→ Eastbound' : '← Westbound'), ', ' + fmtDay.format(p.at) + ', ' + fmtTime.format(p.at)); $('lastShip').replaceChildren(a, line);
+  if (p.photo) { const i = el('img'); i.src = p.photo; i.alt = p.name + ' passing the Mackinac Bridge'; i.onerror = () => i.remove(); $('lastShip').append(i); }
+  $('earlier').replaceChildren(el('h3', null, 'Before that'), ...before.map(q => { const b = el('a'); b.href = '/passages?ship=' + encodeURIComponent(q.name); b.onclick = e => { e.preventDefault(); go({ ship: q.name }); }; b.append(el('b', null, q.name), el('span', q.direction === 'eastbound' ? 'e' : 'w', q.direction === 'eastbound' ? '→ Eastbound' : '← Westbound'), ', ' + fmtTime.format(q.at) + (fmtYmd.format(q.at) === fmtYmd.format(p.at) ? '' : ', ' + fmtDay.format(q.at))); return b; }));
+  $('earlier').hidden = !before.length; $('lastBox').hidden = false;
+}
+async function loadNext() {
+  try {
+    const r = await fetch('/api/ships/coming?limit=1&source=local', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+    const s = ((await r.json()).ships || [])[0], box = $('nextShip');
+    if (!s) box.replaceChildren(el('span', 'none', 'No ships are heading for the bridge right now.'));
+    else {
+      const east = s.direction === 'eastbound', min = Math.max(0, Math.round((new Date(s.etaAt) - Date.now()) / 60000)), a = el('a', 'who', s.name); a.href = '/upcoming';
+      const line = el('p'); line.append(el('b', east ? 'e' : 'w', east ? '→ Eastbound' : '← Westbound'), ', ' + (min < 2 ? 'any minute now' : min < 60 ? 'in about ' + min + ' min' : 'around ' + fmtTime.format(new Date(s.etaAt)))); box.replaceChildren(a, line);
+    }
+  } catch (e) { if ($('nextShip').textContent === 'Checking') $('nextShip').textContent = 'Could not check right now.'; }
+  setTimeout(loadNext, 30000);
 }
 
 // Booking: both hotels close for the winter. Before reservations open the box says so and hides the booking
@@ -374,11 +384,15 @@ const STAY = { opens: '2027-03-01', opensText: 'March 1, 2027', seasonText: 'mid
   }
 })();
 
+$('toLive').onclick = e => { const o = $('open'); if (getComputedStyle($('stage')).position !== 'sticky') return; e.preventDefault(); scrollTo({ top: flight.watch(), behavior: 'smooth' }); };
+
 readUrl();
 if (state.ship) $('q').value = state.ship;
 load();
 loadLive();
+loadNext();
 </script>
+<script src="/straits.js" defer></script>
 <script src="/site.js" defer></script>
 </body>
 </html>

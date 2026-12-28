@@ -4,13 +4,13 @@
   Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
   Proprietary and confidential -- see LICENSE.
 -->
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Macki Bear — Mackinac Tracker</title>
 <style>
-  :root { --bg:#0f1622; --card:#18202e; --line:#26303f; --text:#e8eef6; --muted:#8aa0b8; --accent:#4ea3ff; --green:#3fbf79; --amber:#ffb84e; --red:#ff6b6b; }
+  :root { --bg:#0f1622; --card:#18202e; --line:#2a4562; --text:#e8eef6; --muted:#a9bccd; --accent:#7cc9ea; --green:#4bcb97; --amber:#f2bf4e; --red:#f0736b; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:24px; }
   h1 { font-size:1.5rem; margin:0 0 4px; }
@@ -34,14 +34,14 @@
   th { color:var(--muted); font-weight:600; font-size:.76rem; text-transform:uppercase; letter-spacing:.4px; border-bottom:1px solid var(--line); }
   tbody tr:nth-child(odd){ background:rgba(255,255,255,.025); }
   td.num { white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--muted); }
-  .said { color:#cdd6e0; line-height:1.5; }
+  .said { color:#dfe8f0; line-height:1.5; }
   .said span { display:block; }
   .summ { color:var(--muted); font-size:.82rem; margin-top:6px; line-height:1.4; }
   .tag { display:inline-block; font-size:.72rem; font-weight:700; padding:2px 8px; border-radius:6px; background:rgba(255,255,255,.08); color:var(--muted); margin:0 4px 4px 0; white-space:nowrap; }
-  .tag.cb { background:rgba(78,163,255,.16); color:var(--accent); }
+  .tag.cb { background:rgba(124,201,234,.16); color:var(--accent); }
   .pill { font-size:.8rem; font-weight:800; padding:5px 12px; border-radius:20px; letter-spacing:.3px; display:inline-block; }
-  .pill.on { background:rgba(63,191,121,.16); color:var(--green); }
-  .pill.wait { background:rgba(255,184,78,.18); color:var(--amber); }
+  .pill.on { background:rgba(75,203,151,.16); color:var(--green); }
+  .pill.wait { background:rgba(242,191,78,.18); color:var(--amber); }
   .pill.off { background:rgba(138,160,182,.15); color:var(--muted); }
   .slot { display:inline-block; margin:3px 6px 3px 0; padding:4px 10px; border-radius:8px; background:#121a26; border:1px solid var(--line); font-size:.85rem; }
   .slot.on { border-color:var(--green); color:var(--green); } .slot.missed { opacity:.5; text-decoration:line-through; }
@@ -55,14 +55,21 @@
   .warn { color:var(--amber); }
   .scroll { overflow-x:auto; }
 </style>
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/owner.css">
 </head>
 <body>
+<header class="top-bar"><a class="brand" href="/menu"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Owner pages"><a href="/menu">Control panel</a><a href="/tracker">PTZ tracker</a><a href="/ptz-log">Camera</a><a href="/range-log">Antenna</a><a href="/bridge-conditions">Bridge</a><a href="/narrations">Narration</a><a href="/macki" aria-current="page">Macki</a><a href="/missing-facts">Missing facts</a><a href="/passages">Public site</a></nav></header>
   <h1>Macki Bear</h1>
   <p class="sub">Everything Macki has done on the stream: every appearance and exactly what he said, the facts he has shared, the notes
     that make up his developing personality, and what the show on the streaming PC is doing right now. Synced from the streaming PC
     after every appearance and every few minutes.</p>
   <div class="bar">
-    <button id="refresh">&#8635; Refresh</button>
+    <button id="refresh">Refresh</button>
     <span class="count" id="count">loading…</span>
   </div>
 
@@ -139,7 +146,7 @@ async function load() {
     if (lib.length) now.push('<div style="margin-top:12px"><b>Fact library</b> <span class="count">(each fact rests 60 days after he uses it)</span><br>' +
       lib.map(function (k) { var v = st.library[k]; return '<span class="slot' + (v.available !== null && v.available < 8 ? ' ready' : '') + '">' + escHtml(k) + ': ' +
         (v.available === null ? v.total + ' dates' : v.available + ' of ' + v.total + ' left') + '</span>'; }).join('') + '</div>');
-    if (st.watchers && st.watchers.length) now.push('<div class="count" style="margin-top:8px">' + st.watchers.map(escHtml).join(' · ') + '</div>');
+    if (st.watchers && st.watchers.length) now.push('<div class="count" style="margin-top:8px">' + st.watchers.map(escHtml).join(', ') + '</div>');
     var ready = st.ready || [];
     now.push('<div style="margin-top:12px"><b>Ready to air</b> <span class="count">(' + ready.length + ')</span>' +
              (ready.length ? ready.map(function (g) { return '<div class="said" style="margin-top:6px">' + escHtml(g.title || g.id) + ' <span class="count">' + escHtml(g.id) + '</span><br><span class="count">“' + escHtml((g.lines || []).join(' ')) + '”</span></div>'; }).join('')

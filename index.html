@@ -7,538 +7,105 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mackinac Bridge Ship Tracker</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Live map: ships near the Mackinac Bridge</title>
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+    <link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
     <style>
-        body {
-            margin: 0;
-            padding: 0;
-            background: #1a1a2e;
-            overflow: hidden;
-            font-family: 'Arial', sans-serif;
-        }
+        /* The map fills the page; the menu, the ship list and the buttons float on it. Colours keep the site's meaning:
+           gold toward Lake Michigan, green toward Lake Huron, red ring at the bridge. */
+        html, body { height:100%; } body { overflow:hidden; background:#141f27; --glass:rgba(7,30,45,.93); --edge:rgba(238,243,247,.09); }
+        .top-bar { z-index:5; padding:0 1.25rem; }
+        #map { position:fixed; inset:var(--bar) 0 0; background:#141f27; } #map canvas:focus-visible { outline-offset:-3px; } .maplibregl-map { font:inherit; }
+        .maplibregl-ctrl-attrib { background:rgba(7,30,45,.78) !important; color:var(--soft); font-size:.78rem; } .maplibregl-ctrl-attrib a { color:var(--soft); } .maplibregl-ctrl-attrib-button { filter:invert(1); }
+        .map-note { position:fixed; z-index:2; left:50%; top:45%; transform:translate(-50%,-50%); max-width:34ch; text-align:center; color:var(--soft); }
+        #shipsPanel, .map-tools > div, .map-legend { background:var(--glass); box-shadow:0 0 0 1px var(--edge), 0 .625rem 1.875rem rgba(3,9,16,.38); backdrop-filter:blur(.75rem); -webkit-backdrop-filter:blur(.75rem); }
 
-        #map {
-            position: fixed;
-            top: 0; left: 400px;
-            width: calc(100% - 400px); height: 100%;
-            z-index: 0;
-            transition: left 0.25s ease, width 0.25s ease;
-        }
-        #map.full { left: 0; width: 100%; }
+        #shipsPanel { position:fixed; z-index:4; top:calc(var(--bar) + 1rem); left:1rem; width:min(26vw + 2.5rem,24rem); max-height:calc(100dvh - var(--bar) - 6rem); display:flex; flex-direction:column; border-radius:.75rem; overflow:hidden; }
+        .panel-head { font:inherit; letter-spacing:0; flex:none; } .panel-header { display:flex; align-items:center; gap:.625rem; width:100%; min-height:3.375rem; padding:4px 1rem 0 1.125rem; background:none; border:0; text-align:left; }
+        .panel-title { font:800 1.7rem/1 var(--sign); } .panel-count { color:var(--soft); } .chev { margin-left:auto; color:var(--soft); transition:transform .25s var(--ease); } .collapsed .chev { transform:rotate(180deg); } .panel-header:hover .chev { color:var(--text); } .panel-header:focus-visible { outline-offset:-4px; }
+        .panel-body { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line) transparent; min-height:0; } .collapsed .panel-body { display:none; }
+        .quiet { padding:.375rem 1.125rem .875rem; color:var(--soft); }
 
-        .bridge-icon { font-size: 22px; line-height: 1; }
+        .group { margin:0 0 1.125rem; } .group > h2 { font:600 .98rem/1.4 Overpass,sans-serif; color:var(--soft); padding:4px 1.125rem 4px; }
+        .row { display:grid; grid-template-columns:1.375rem minmax(0,1fr) auto; gap:0 .75rem; align-items:center; width:100%; padding:.562rem 1.125rem .5rem; background:none; border:0; text-align:left; line-height:1.3; transition:background-color .15s ease; } .row:hover { background:rgba(124,201,234,.09); } .row:focus-visible { outline-offset:-3px; }
+        .row b { display:block; font:800 1.4rem/1.02 var(--sign); overflow-wrap:anywhere; } .row small { font-size:.92rem; color:var(--soft); } .row .far { text-align:right; white-space:nowrap; font-weight:600; } .row .far small { display:block; font-weight:400; } .row .far .soon { color:var(--text); }
+        .hull { width:.875rem; height:1.75rem; display:block; fill:var(--soft); } .hull.e { fill:var(--east); } .hull.w { fill:var(--west); } .dot { display:block; width:.875rem; height:.875rem; border-radius:50%; border:3px solid var(--soft); } .dot.near { border-color:var(--hull); } .mark { display:grid; place-items:center; width:1.375rem; height:2rem; } .mark .hull { height:1.625rem; width:.812rem; }
+        .ship.open { background:rgba(20,64,90,.62); margin:4px 0; } .ship.open .row:hover { background:none; } .new { color:var(--hull); font-weight:600; }
+        .more { padding:2px 1.125rem 1rem 3.25rem; } .more dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 1rem; margin:0; font-size:.98rem; } .more dt { color:var(--soft); } .more dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+        .more .thru { color:var(--sea); margin-bottom:.5rem; } .past { margin-top:.75rem; } .past img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:.375rem; margin-bottom:.5rem; background:var(--water); outline:1px solid var(--edge); outline-offset:-1px; } .past p { font-size:.95rem; color:var(--soft); }
+        .last { display:grid; grid-template-columns:5.75rem minmax(0,1fr); gap:.75rem; align-items:center; margin:0 1.125rem .875rem; color:var(--soft); text-decoration:none; line-height:1.3; font-size:.92rem; } .last img { width:5.75rem; height:3.375rem; object-fit:cover; border-radius:.312rem; } .last b { display:block; color:var(--text); font:800 1.3rem/1.05 var(--sign); } .last:hover b { text-decoration:underline; text-underline-offset:3px; }
+        .last.nopic { grid-template-columns:1fr; } .panel-note { padding:.625rem 1.125rem .75rem; color:var(--soft); font-size:.88rem; border-top:1px solid var(--edge); } .panel-note .connected { color:var(--east); } .panel-note .disconnected { color:var(--west); } .panel-note button { background:none; border:0; padding:0; color:var(--sea); text-decoration:underline; }
 
-        .site-nav { position: fixed; top: 10px; right: 10px; z-index: 1100; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 20px); }
-        .site-nav a { color: #cfd8e3; text-decoration: none; font: 13px 'Segoe UI', system-ui, sans-serif; padding: 6px 12px; border-radius: 999px;
-            background: rgba(0,0,0,0.82); border: 1px solid rgba(255,255,255,0.25); }
-        .site-nav a:hover { color: #fff; border-color: rgba(79,195,247,0.6); }
-        .site-nav a[aria-current] { color: #fff; border-color: #4fc3f7; }
-        .map-counter {
-            position: fixed;
-            bottom: 20px; left: 420px;
-            background: rgba(0,0,0,0.82);
-            border: 1px solid rgba(255,255,255,0.25);
-            border-radius: 10px;
-            padding: 10px 16px;
-            color: #fff;
-            font-size: 12px;
-            z-index: 1000;
-            line-height: 1.7;
-            backdrop-filter: blur(6px);
-        }
-        .map-counter .counter-title { font-weight: bold; font-size: 11px; letter-spacing: 1px; color: rgba(255,255,255,0.6); text-transform: uppercase; margin-bottom: 4px; }
-        .map-counter .counter-value { font-size: 20px; font-weight: bold; color: #4fc3f7; }
-        .map-counter .counter-label { font-size: 11px; color: rgba(255,255,255,0.5); }
+        .map-tools { position:fixed; z-index:3; top:calc(var(--bar) + 1rem); right:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.75rem; } .map-tools > div { display:flex; border-radius:.625rem; overflow:hidden; } .zoom { flex-direction:column; order:2; }
+        .map-tools button { min-width:2.75rem; min-height:2.75rem; background:none; border:0; font-weight:600; transition:background-color .15s ease; } .map-tools button:hover { background:var(--raise); } .map-tools button:focus-visible { outline-offset:-3px; } .zoom button { font-size:1.4rem; line-height:1; } .views button { padding:3px .938rem 0; color:var(--soft); } .views button[aria-pressed="true"] { background:var(--raise); color:var(--text); }
+        .map-legend { position:fixed; z-index:3; left:1rem; bottom:1rem; display:flex; flex-wrap:wrap; align-items:center; gap:.375rem 1.25rem; padding:.562rem 1rem .5rem; border-radius:.625rem; font-size:.92rem; color:var(--soft); max-width:calc(100vw - 2rem); } .map-legend span { display:flex; align-items:center; gap:.5rem; } .map-legend .hull { width:.562rem; height:1.125rem; } .map-legend .dot { width:.75rem; height:.75rem; }
+        .depth i { width:5.25rem; height:.562rem; border-radius:3px; background:linear-gradient(90deg,#347c96,#1f5676 30%,#11324f 65%,#0a1c31); box-shadow:0 0 0 1px var(--edge); }
 
-        .version-badge {
-            position: fixed;
-            bottom: 8px;
-            right: 12px;
-            font-size: 10px;
-            color: rgba(255,255,255,0.25);
-            z-index: 1001;
-            font-family: monospace;
-            letter-spacing: 0.5px;
-            pointer-events: none;
-        }
+        /* The two motels: a gold pin with its name, straight to the motel's own website */
+        .pin { display:block; width:0; height:0; color:#071e2d; text-decoration:none; z-index:2; } .pin i { position:absolute; width:1.15rem; height:1.15rem; left:-.575rem; top:-1.5rem; background:var(--west); border:2px solid #071e2d; border-radius:50% 50% 50% 0; transform:rotate(-45deg); }
+        .pin b, .pin small { position:absolute; white-space:nowrap; } .pin b, a.pin:hover b { color:#071e2d; } .pin b { top:-1.72rem; padding:.22rem .6rem .16rem; border-radius:.312rem; background:var(--west); font:800 1.12rem/1.15 var(--sign); } .pin small { top:-.2rem; padding:.12rem .5rem .06rem; border-radius:.312rem; background:var(--glass); color:var(--text); font-size:.8rem; display:none; } .pin.r b, .pin.r small { left:1rem; } .pin.l b, .pin.l small { right:1rem; } .near-town .pin small { display:block; } .near-town .pin { z-index:3; } .near-town .pin i { width:1.75rem; height:1.75rem; left:-.875rem; top:-2.25rem; } .near-town .pin b { font-size:1.7rem; top:-2.55rem; padding:.3rem .8rem .22rem; } .near-town .pin small { top:-.22rem; font-size:.95rem; } .near-town .pin.r b, .near-town .pin.r small { left:1.35rem; } .near-town .pin.l b, .near-town .pin.l small { right:1.35rem; } .pin:hover b, .pin:focus-visible b { background:#fff; } .far-out .pin b { display:none; } .far-out .pin.r { display:none; }
 
-        .map-legend {
-            position: fixed;
-            bottom: 20px; left: 580px;
-            background: rgba(0,0,0,0.82);
-            border: 1px solid rgba(255,255,255,0.25);
-            border-radius: 10px;
-            padding: 10px 14px;
-            color: #fff;
-            font-size: 11px;
-            z-index: 1000;
-            backdrop-filter: blur(6px);
-            line-height: 2;
-        }
-        .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+        /* The Freighter Cam, live, over the map */
+        #cam { position:fixed; z-index:3; right:1rem; bottom:1rem; width:27rem; border-radius:.75rem; overflow:hidden; background:var(--glass); box-shadow:0 0 0 1px var(--edge), 0 .625rem 1.875rem rgba(3,9,16,.38); } #cam[hidden], #camOpen[hidden] { display:none; } #cam.big { width:min(46rem,46vw); } #camPic { position:relative; aspect-ratio:16/9; background:#04121c; } #camPic iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+        .cam-bar { display:flex; align-items:center; gap:.375rem; padding:.375rem .375rem .375rem .875rem; } .cam-bar b { white-space:nowrap; margin-right:auto; font:800 1.3rem/1 var(--sign); } .cam-bar b i { display:inline-block; width:.6rem; height:.6rem; margin-right:.5rem; border-radius:50%; background:var(--hull); vertical-align:.06rem; } .cam-bar button, .cam-bar a { white-space:nowrap; min-height:2.4rem; padding:.55rem .8rem .4rem; border:0; border-radius:.375rem; background:var(--raise); color:var(--text); font-weight:600; font-size:.95rem; line-height:1.4; text-decoration:none; } .cam-tools { display:flex; } .cam-bar .lc { display:grid; place-items:center; width:2.2rem; padding:0; background:none; } .cam-bar button:hover, .cam-bar a:hover { background:var(--line); }
+        .cam-ctl { display:grid; grid-template-rows:1fr; transition:grid-template-rows .35s var(--ease), visibility .35s; } .cam-ctl > div { overflow:hidden; min-height:0; } #cam.tuck .cam-ctl { grid-template-rows:0fr; visibility:hidden; } #camMenu { position:absolute; right:.4rem; bottom:.4rem; display:grid; place-items:center; width:2.4rem; height:2.4rem; border:0; border-radius:.375rem; background:rgba(7,30,45,.78); color:#fff; opacity:0; pointer-events:none; transition:opacity .25s ease; } #cam.tuck #camMenu { opacity:1; pointer-events:auto; } #camMenu:hover { background:var(--raise); }
+        #camOpen { position:fixed; z-index:3; right:1rem; bottom:1rem; min-height:2.75rem; padding:.3rem 1.1rem 0; border:0; border-radius:.5rem; background:var(--west); color:#071e2d; font-weight:600; } #camOpen:hover { background:#ffd676; }
+        .has-cam .maplibregl-ctrl-bottom-right { right:28.5rem; } #camOpen:not([hidden]) ~ #map .maplibregl-ctrl-bottom-right { right:13rem; } .has-cam:has(#cam.big) .maplibregl-ctrl-bottom-right { right:calc(min(46rem,46vw) + 1.5rem); }
+        @media (min-width:769px) and (max-width:1500px) { .has-cam .map-legend { max-width:calc(100vw - 30.5rem); } .has-cam:has(#cam.big) .map-legend { display:none; } } @media (min-width:769px) and (max-width:1100px) { #cam { width:20rem; } .has-cam .map-legend { max-width:calc(100vw - 23.5rem); } .has-cam .maplibregl-ctrl-bottom-right { right:21.5rem; } }
 
-        /* Ships list sidebar */
-        #shipsPanel {
-            position: fixed;
-            top: 0; left: 0;
-            width: 400px;
-            height: 100vh;
-            background: rgba(0,0,0,0.88);
-            border-right: 1px solid rgba(255,255,255,0.2);
-            z-index: 1000;
-            display: flex;
-            flex-direction: column;
-            backdrop-filter: blur(8px);
-            transition: width 0.25s ease;
+        @media (max-width:900px) { .top-bar { padding:0 0 0 1rem; } #shipsPanel, .map-tools { top:calc(var(--bar) + .75rem); } #shipsPanel { width:20rem; max-height:calc(100dvh - var(--bar) - 9rem); } }
+        /* Phones: the ship list is a sheet at the bottom, and the key sits inside it */
+        @media (max-width:768px) {
+            #shipsPanel { top:auto; left:0; right:0; bottom:0; width:auto; max-height:62dvh; border-radius:.875rem .875rem 0 0; padding-bottom:env(safe-area-inset-bottom); } .panel-header { min-height:3.625rem; }
+            #cam, #cam.big { left:0; right:0; top:var(--bar); bottom:auto; width:auto; border-radius:0; } #camBig { display:none; } .cam-bar { padding:.25rem .5rem .25rem 1rem; } #camOpen { right:auto; left:.625rem; top:calc(var(--bar) + 4rem); bottom:auto; }
+            .near-town .pin b { font-size:1.35rem; } .near-town .pin.l b, .near-town .pin.r b, .near-town .pin.l small { left:0; right:auto; transform:translateX(-50%); } .near-town .pin.l b { top:-6.05rem; } .near-town .pin.l small { top:-4.15rem; } .near-town .pin.r b { top:.45rem; } #camMenu { width:2.75rem; height:2.75rem; } .has-cam .map-tools { top:calc(var(--bar) + 56.25vw + 3.6rem); transition:top .35s var(--ease); } .has-cam:has(#cam.tuck) .map-tools { top:calc(var(--bar) + 56.25vw + .625rem); } .has-cam .maplibregl-ctrl-bottom-right, #camOpen:not([hidden]) ~ #map .maplibregl-ctrl-bottom-right { right:0; }
+            .map-tools { right:.625rem; top:calc(var(--bar) + .625rem); } .map-legend { position:static; background:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; padding:2px 1.125rem .875rem; gap:.5rem 1.125rem; } .maplibregl-ctrl-bottom-right { bottom:3.875rem; }
         }
-        #shipsPanel.collapsed { width: 32px; }
-        #shipsPanel.collapsed .panel-body,
-        #shipsPanel.collapsed .panel-title,
-        #shipsPanel.collapsed .panel-count { display: none; }
-        .panel-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 10px 12px;
-            border-bottom: 1px solid rgba(255,255,255,0.15);
-            cursor: pointer;
-            user-select: none;
-            flex-shrink: 0;
-            min-height: 38px;
-        }
-        .panel-title { font-size: 11px; font-weight: bold; letter-spacing: 1px; color: rgba(255,255,255,0.8); text-transform: uppercase; white-space: nowrap; }
-        .panel-count { font-size: 11px; color: #4fc3f7; white-space: nowrap; }
-        .panel-toggle { font-size: 14px; color: rgba(255,255,255,0.5); flex-shrink: 0; }
-        .panel-body { overflow-y: auto; flex: 1; }
-        .panel-body::-webkit-scrollbar { width: 4px; }
-        .panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
-
-        .ships-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-        .ships-table th {
-            padding: 5px 10px;
-            text-align: left;
-            color: rgba(255,255,255,0.4);
-            font-weight: normal;
-            letter-spacing: 0.5px;
-            border-bottom: 1px solid rgba(255,255,255,0.08);
-            position: sticky; top: 0;
-            background: rgba(0,0,0,0.9);
-            text-transform: uppercase;
-            font-size: 10px;
-        }
-        .ships-table td { padding: 6px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); color: #fff; vertical-align: middle; }
-        .ships-table tr:hover td { background: rgba(255,255,255,0.05); }
-        .ships-table tr.through-bridge td:first-child { border-left: 2px solid #00e676; }
-        .dest-text { color: #4fc3f7; font-size: 10px; }
-        .badge-approaching { background: rgba(0,230,118,0.2); color: #00e676; padding: 1px 6px; border-radius: 8px; font-size: 10px; }
-        .badge-departing   { background: rgba(255,152,0,0.2);  color: #ff9800; padding: 1px 6px; border-radius: 8px; font-size: 10px; }
-        .badge-near        { background: rgba(239,83,80,0.2);  color: #ef5350; padding: 1px 6px; border-radius: 8px; font-size: 10px; }
-        .flag-bridge       { font-size: 10px; color: #00e676; margin-left: 4px; }
-
-        .ship-tracker {
-            position: fixed;
-            top: 56px;   /* below the page menu */
-            right: 20px;
-            z-index: 1000;
-            background: rgba(0, 0, 0, 0.85);
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            border-radius: 15px;
-            padding: 15px;
-            min-width: 320px;
-            max-width: 400px;
-            box-shadow: 
-                0 8px 32px rgba(0, 0, 0, 0.6),
-                0 0 20px rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-        }
-
-        .tracker-header {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 15px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid rgba(255, 255, 255, 0.2);
-        }
-
-        .ship-icon {
-            font-size: 24px;
-        }
-
-        .tracker-title {
-            font-size: 18px;
-            font-weight: bold;
-            color: white;
-            letter-spacing: 1px;
-            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
-        }
-
-        .ship-list {
-            max-height: 500px;
-            overflow-y: auto;
-        }
-
-        .ship-list::-webkit-scrollbar {
-            width: 8px;
-        }
-
-        .ship-list::-webkit-scrollbar-track {
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 4px;
-        }
-
-        .ship-list::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.3);
-            border-radius: 4px;
-        }
-
-        .ship-list::-webkit-scrollbar-thumb:hover {
-            background: rgba(255, 255, 255, 0.5);
-        }
-
-        .loading {
-            color: rgba(255, 255, 255, 0.6);
-            text-align: center;
-            padding: 20px;
-            font-size: 14px;
-            animation: pulse 2s ease-in-out infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 0.5; }
-            50% { opacity: 1; }
-        }
-
-        .no-ships {
-            color: rgba(255, 255, 255, 0.6);
-            text-align: center;
-            padding: 20px;
-            font-size: 14px;
-        }
-
-        .connection-status {
-            font-size: 11px;
-            color: rgba(255, 255, 255, 0.5);
-            text-align: right;
-            margin-top: 10px;
-        }
-
-        .connection-status.connected {
-            color: #4caf50;
-        }
-
-        .connection-status.disconnected {
-            color: #f44336;
-        }
-
-        .ship-item {
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 10px;
-            padding: 12px;
-            margin-bottom: 10px;
-            transition: all 0.3s ease;
-            animation: slideIn 0.3s ease-out;
-        }
-
-        @keyframes slideIn {
-            from {
-                opacity: 0;
-                transform: translateX(20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateX(0);
-            }
-        }
-
-        .ship-item:hover {
-            background: rgba(255, 255, 255, 0.15);
-            border-color: rgba(255, 255, 255, 0.4);
-            transform: translateX(-3px);
-        }
-
-        .ship-name {
-            font-size: 16px;
-            font-weight: bold;
-            color: #4fc3f7;
-            margin-bottom: 5px;
-            text-shadow: 0 0 10px rgba(79, 195, 247, 0.5);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .ship-dimensions {
-            font-size: 11px;
-            font-weight: normal;
-            color: rgba(255, 255, 255, 0.6);
-            text-shadow: none;
-        }
-
-        .ship-type {
-            font-size: 12px;
-            color: rgba(255, 255, 255, 0.7);
-            margin-bottom: 8px;
-        }
-
-        .ship-details {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            font-size: 13px;
-            color: white;
-        }
-
-        .ship-detail-row {
-            display: flex;
-            justify-content: space-between;
-        }
-
-        .detail-label {
-            color: rgba(255, 255, 255, 0.6);
-        }
-
-        .detail-value {
-            font-weight: bold;
-            color: white;
-        }
-
-        .approaching {
-            color: #4caf50;
-        }
-
-        .departing {
-            color: #ff9800;
-        }
-
-        .distance-close {
-            color: #f44336;
-            font-weight: bold;
-        }
-
-        .distance-medium {
-            color: #ff9800;
-        }
-
-        .distance-far {
-            color: #4caf50;
-        }
-
-        .section-divider {
-            height: 2px;
-            background: rgba(255, 255, 255, 0.2);
-            margin: 15px 0;
-        }
-
-        .recent-ships-section {
-            margin-top: 10px;
-        }
-
-        .recent-header {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-
-        .recent-icon {
-            font-size: 18px;
-        }
-
-        .recent-title {
-            font-size: 14px;
-            font-weight: bold;
-            color: rgba(255, 255, 255, 0.8);
-            letter-spacing: 1px;
-        }
-
-        .recent-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .recent-ship {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            border-radius: 8px;
-            padding: 10px;
-            font-size: 12px;
-        }
-
-        .recent-ship-name {
-            font-weight: bold;
-            color: #90caf9;
-            margin-bottom: 4px;
-        }
-
-        .recent-ship-info {
-            color: rgba(255, 255, 255, 0.6);
-            display: flex;
-            justify-content: space-between;
-        }
-
-        .eta-highlight {
-            color: #ffeb3b !important;
-            font-weight: bold;
-            text-shadow: 0 0 8px rgba(255, 235, 59, 0.5);
-        }
-
-        .destination-text {
-            color: #81c784 !important;
-            font-weight: bold;
-        }
-
-        @keyframes alertGlow {
-            0% {
-                box-shadow: 0 0 10px rgba(255, 0, 0, 0),
-                           0 0 20px rgba(255, 0, 0, 0),
-                           inset 0 0 10px rgba(255, 0, 0, 0);
-                border-color: rgba(255, 255, 255, 0.3);
-            }
-            10% {
-                box-shadow: 0 0 30px rgba(255, 0, 0, 0.6),
-                           0 0 50px rgba(255, 0, 0, 0.4),
-                           inset 0 0 20px rgba(255, 0, 0, 0.3);
-                border-color: rgba(255, 0, 0, 0.8);
-            }
-            50% {
-                box-shadow: 0 0 40px rgba(255, 0, 0, 1),
-                           0 0 70px rgba(255, 0, 0, 0.6),
-                           inset 0 0 30px rgba(255, 0, 0, 0.4);
-                border-color: rgba(255, 0, 0, 1);
-            }
-            90% {
-                box-shadow: 0 0 30px rgba(255, 0, 0, 0.6),
-                           0 0 50px rgba(255, 0, 0, 0.4),
-                           inset 0 0 20px rgba(255, 0, 0, 0.3);
-                border-color: rgba(255, 0, 0, 0.8);
-            }
-            100% {
-                box-shadow: 0 0 10px rgba(255, 0, 0, 0),
-                           0 0 20px rgba(255, 0, 0, 0),
-                           inset 0 0 10px rgba(255, 0, 0, 0);
-                border-color: rgba(255, 255, 255, 0.3);
-            }
-        }
-
-        .ship-tracker.alert-active {
-            animation: alertGlow 2s ease-in-out 5;
-        }
-
-        .last-update {
-            font-size: 10px;
-            color: rgba(255, 255, 255, 0.4);
-            text-align: center;
-            margin-top: 8px;
-            font-style: italic;
-        }
-
-        /* Phones: the map fills the screen, the menu is one line on top, and the ship lists live in a
-           pull-up sheet at the bottom (applyPhoneLayout moves the "ships near bridge" box into it) */
-        @media (max-width: 768px) {
-            .site-nav { top: 0; left: 0; right: 0; max-width: none; padding: 8px 10px; flex-wrap: nowrap; justify-content: flex-start;
-                overflow-x: auto; scrollbar-width: none; background: rgba(8,12,18,0.96); border-bottom: 1px solid rgba(255,255,255,0.14); }
-            .site-nav::-webkit-scrollbar { display: none; }
-            .site-nav a { flex: none; }
-            #map, #map.full { top: 48px; bottom: 46px; left: 0; width: 100%; height: auto; }
-            #shipsPanel, #shipsPanel.collapsed { top: auto; bottom: 0; left: 0; width: 100%; height: 62vh; border-right: 0;
-                border-top: 1px solid rgba(255,255,255,0.25); border-radius: 14px 14px 0 0; background: rgba(8,12,18,0.97); transition: height 0.25s ease; }
-            #shipsPanel.collapsed { height: 46px; }
-            #shipsPanel.collapsed .panel-title, #shipsPanel.collapsed .panel-count { display: inline; }
-            .panel-header { min-height: 46px; padding: 0 14px; gap: 10px; }
-            .panel-title { font-size: 12px; flex: 1; }
-            .panel-count { font-size: 12px; }
-            .panel-toggle { font-size: 16px; color: #4fc3f7; }
-            .panel-note { display: none !important; }
-            .map-counter { display: none; }
-            .map-legend { left: 8px !important; bottom: 54px; padding: 6px 8px; font-size: 10px; }
-            .ship-tracker { position: static; min-width: 0; max-width: none; margin: 10px; padding: 12px; border-width: 1px; border-radius: 12px;
-                box-shadow: none; backdrop-filter: none; }
-            .ships-table th:nth-child(2), .ships-table td:nth-child(2), .ships-table th:nth-child(5), .ships-table td:nth-child(5) { display: none; }
-        }
+        @media (max-height:520px) and (min-width:769px) { #cam, #cam.big { width:15rem; } #camBig, .cam-bar a { display:none; } .has-cam .zoom { display:none; } .has-cam .maplibregl-ctrl-bottom-right { right:16.5rem; } }
+        @media (max-height:560px) and (min-width:769px) { .map-legend { display:none; } #shipsPanel { max-height:calc(100dvh - var(--bar) - 2rem); } }
     </style>
 </head>
 <body>
-    <div id="map"></div>
-    <nav class="site-nav" aria-label="Pages"><a href="/passages">Ships Under the Bridge</a><a href="/upcoming">Upcoming</a><a href="/traffic">Traffic</a><a href="/map" aria-current="page">Live map</a><a href="/passages#stay">Book a room</a></nav>
+<header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages">Ships Under the Bridge</a><a href="/upcoming">Upcoming</a><a href="/traffic">Traffic</a><a href="/map" aria-current="page">Live map</a><a href="/3d">3D view</a><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+    <section id="cam" aria-label="Freighter Cam, live" hidden><div class="cam-ctl" id="camCtl"><div><div class="cam-bar"><b><i></i>Freighter Cam</b><a href="/3d" aria-label="See it in 3D">3D</a><span class="cam-tools" id="camTools"></span><button type="button" id="camBig" aria-pressed="false">Larger</button><button type="button" id="camX" aria-label="Close the Freighter Cam">×</button></div></div></div><div id="camPic"></div><button type="button" id="camMenu" aria-label="Show the camera’s buttons" aria-controls="camCtl" aria-expanded="true"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 12.5 10 7l6 5.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button></section>
+    <button type="button" id="camOpen" hidden>Freighter Cam live</button>
+    <div id="map" aria-label="Map of the Straits of Mackinac with the ships our antenna hears"></div>
+    <p id="mapNote" class="map-note" hidden></p>
 
-    <div class="map-counter">
-        <div class="counter-title">AIS Messages</div>
-        <div class="counter-value" id="aisCount">0</div>
-        <div class="counter-label">received from AISStream</div>
-        <div style="margin-top:6px;"><span id="mapShipCount">0</span> vessel(s) on map</div>
+    <section id="shipsPanel" aria-label="Ships on the map">
+        <h1 class="panel-head"><button type="button" class="panel-header" id="panelToggle" aria-expanded="true" aria-controls="panelBody">
+            <span class="panel-title">Ships on the map</span><span class="panel-count" id="panelCount"></span>
+            <svg class="chev" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 12.5 10 7.5l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h1>
+        <div class="panel-body" id="panelBody">
+            <div id="shipList"><p class="quiet">Listening for ships.</p></div>
+            <a class="last" id="lastPass" hidden></a>
+            <div class="panel-note"><span id="connectionStatus">Connecting...</span>. Last report <span id="lastUpdate">not yet</span>.<br><span id="aisCount">0</span> reports since you opened this page, <span id="mapShipCount">0</span> on the map.</div>
+        </div>
+    </section>
+
+    <div class="map-tools" role="group" aria-label="Map view">
+        <div class="zoom"><button type="button" id="zoomIn" aria-label="Zoom in">+</button><button type="button" id="zoomOut" aria-label="Zoom out">−</button></div>
+        <div class="views"><button type="button" id="viewStraits" aria-pressed="true">Straits</button><button type="button" id="viewTown" aria-pressed="false">Mackinaw City</button><button type="button" id="viewLakes" aria-pressed="false">All lakes</button></div>
     </div>
 
-    <div class="map-legend">
-        <div><span class="legend-dot" style="background:#00e676"></span>Approaching bridge</div>
-        <div><span class="legend-dot" style="background:#ff9800"></span>Moving away</div>
-        <div><span class="legend-dot" style="background:#90caf9"></span>Position only</div>
-        <div><span class="legend-dot" style="background:#ef5350"></span>Near bridge (&lt;5km)</div>
-        <div style="margin-top:6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:6px;">
-            <button onclick="resetMapView()" style="background:rgba(79,195,247,0.15);border:1px solid rgba(79,195,247,0.4);color:#4fc3f7;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:11px;width:100%;">🌉 Reset to Bridge</button>
-        </div>
+    <div class="map-legend" id="legend">
+        <span><svg class="hull w" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>To Lake Michigan</span>
+        <span><svg class="hull e" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>To Lake Huron</span>
+        <span><i class="dot still"></i>Stopped</span>
+        <span><i class="dot near"></i>Within 3 miles of the bridge</span>
+        <span class="depth">Shallow<i></i>Deep</span>
     </div>
 
-    <div id="shipsPanel">
-        <div class="panel-header" onclick="togglePanel()">
-            <span class="panel-title">🚢 All Tracked Vessels</span>
-            <span class="panel-count" id="panelCount">0 ships</span>
-            <span class="panel-toggle" id="panelToggle">‹</span>
-        </div>
-        <div class="panel-note" style="padding:4px 12px 6px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:10px;color:rgba(255,255,255,0.3);">AIS data is real-time · positions refresh every 2–10 sec</span>
-            <span style="font-size:10px;color:rgba(79,195,247,0.6);font-family:monospace;font-weight:bold;">v34</span>
-        </div>
-        <div class="panel-body">
-            <table class="ships-table">
-                <thead>
-                    <tr>
-                        <th>Vessel</th>
-                        <th>Destination</th>
-                        <th>Speed</th>
-                        <th>Dist. to Bridge</th>
-                        <th>Updated</th>
-                    </tr>
-                </thead>
-                <tbody id="shipsTableBody">
-                    <tr><td colspan="5" style="color:rgba(255,255,255,0.3);text-align:center;padding:16px;">Waiting for AIS data...</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <div class="ship-tracker">
-        <div class="tracker-header">
-            <span class="ship-icon">🚢</span>
-            <span class="tracker-title">SHIPS NEAR BRIDGE</span>
-        </div>
-        <div class="ship-list" id="shipList">
-            <div class="loading">Connecting to server...</div>
-        </div>
-        
-        <div class="recent-ships-section" id="recentShipsSection" style="display: none;">
-            <div class="section-divider"></div>
-            <div class="recent-header">
-                <span class="recent-icon">🕒</span>
-                <span class="recent-title">LAST SHIP</span>
-            </div>
-            <div class="recent-list" id="recentList"></div>
-        </div>
-        
-        <div class="connection-status" id="connectionStatus">Connecting...</div>
-        <div class="last-update" id="lastUpdate">Waiting for data...</div>
-    </div>
-
+    <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+    <script src="/bridge-map.js"></script>
+    <script src="/livecam.js"></script>
     <script>
-        // ===== TEST MODE CONFIGURATION ===== !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! TEST MODE !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-        // Set this to true to see simulated ships, false for real data
-        const TEST_MODE = false;
-        
         // Determine backend URL:
         // - Opened as file:// from disk → connect to production Render server
         // - Served from localhost → connect to local server
@@ -564,20 +131,10 @@
         const BRIDGE_LON = -84.7278;
         const SEARCH_RADIUS_KM = 500;
 
-        let shipData = [];
-        let shipStaticData = {};
-        let recentShips = [];
-        let ws = null;
-        let reconnectAttempts = 0;
-        let reconnectTimer = null;
-        const MAX_RECENT_SHIPS = 1;
-        let alertTimeout = null;
-        let lastUpdateTime = Date.now();
-        let knownShipMMSIs = new Set();
 
-        // All ships received from AISStream (entire bounding box)
-        let allShipsData = {};
-        let panelCollapsed = false;
+        let shipData = [], shipStaticData = {}, recentShips = [], allShipsData = {};
+        let ws = null, reconnectAttempts = 0, reconnectTimer = null, lastUpdateTime = Date.now(), aisMessageCount = 0;
+        let knownShipMMSIs = new Set();
 
         // ── Port coordinates database (Great Lakes) ──────────────────────────
         const PORTS = [
@@ -691,218 +248,6 @@
             return [];
         }
 
-        function buildWaterRoute(fromLat, fromLon, toLat, toLon) {
-            const passages = findWaterWaypoints(getLakeRegion(fromLat, fromLon), getLakeRegion(toLat, toLon));
-            return [[fromLat, fromLon], ...passages, [toLat, toLon]];
-        }
-
-        function routePassesMackinac(fromLat, fromLon, toLat, toLon) {
-            return buildWaterRoute(fromLat, fromLon, toLat, toLon)
-                .some(p => p[0] === BRIDGE_LAT && p[1] === BRIDGE_LON);
-        }
-
-        // Route lines keyed by MMSI
-        let routeLines = {};
-        let portMarkers = {};
-
-        function updateRouteLine(ship) {
-            if (!map) return;
-            const static_ = shipStaticData[ship.mmsi] || {};
-            const port = findPort(static_.destination);
-
-            if (routeLines[ship.mmsi]) { map.removeLayer(routeLines[ship.mmsi]); delete routeLines[ship.mmsi]; }
-            if (portMarkers[ship.mmsi]) { map.removeLayer(portMarkers[ship.mmsi]); delete portMarkers[ship.mmsi]; }
-
-            if (!port) return;
-
-            const crosses  = routePassesMackinac(ship.lat, ship.lon, port.lat, port.lon);
-            const color    = crosses ? '#00e676' : '#90caf9';
-            const opacity  = crosses ? 0.85 : 0.4;
-            const waypoints = buildWaterRoute(ship.lat, ship.lon, port.lat, port.lon);
-
-            routeLines[ship.mmsi] = L.polyline(waypoints, {
-                color, weight: crosses ? 3 : 1.5, opacity,
-                dashArray: crosses ? null : '6 6'
-            }).addTo(map)
-              .bindPopup(`<b>${ship.name}</b><br>→ ${static_.destination}${crosses ? '<br><span style="color:#00e676">✓ crosses Mackinac Straits</span>' : ''}`);
-
-            portMarkers[ship.mmsi] = L.circleMarker([port.lat, port.lon], {
-                radius: 5, fillColor: color, color: '#fff', weight: 1.5, fillOpacity: 0.9
-            }).addTo(map).bindPopup(`<b>Destination</b><br>${static_.destination}`);
-        }
-
-        function removeRouteLine(mmsi) {
-            if (routeLines[mmsi]) { map.removeLayer(routeLines[mmsi]); delete routeLines[mmsi]; }
-            if (portMarkers[mmsi]) { map.removeLayer(portMarkers[mmsi]); delete portMarkers[mmsi]; }
-        }
-
-        function goesThruBridge(ship) {
-            if (!ship || !ship.lat || !ship.lon) return false;
-            const static_ = shipStaticData[ship.mmsi] || {};
-            const port = findPort(static_.destination);
-            if (!port) return false;
-            return routePassesMackinac(ship.lat, ship.lon, port.lat, port.lon);
-        }
-
-        function togglePanel() {
-            panelCollapsed = !panelCollapsed;
-            const panel = document.getElementById('shipsPanel');
-            const mapEl = document.getElementById('map');
-            const counter = document.querySelector('.map-counter');
-            const legend = document.querySelector('.map-legend');
-            panel.classList.toggle('collapsed', panelCollapsed);
-            mapEl.classList.toggle('full', panelCollapsed);
-            if (panelCollapsed) {
-                counter.style.left = '52px';
-                legend.style.left = '212px';
-            } else {
-                counter.style.left = '420px';
-                legend.style.left = '580px';
-            }
-            setPanelArrow();
-            // Let Leaflet know the map container resized
-            setTimeout(() => map && map.invalidateSize(), 260);
-        }
-
-        const phoneLayout = window.matchMedia('(max-width: 768px)');
-        function setPanelArrow() {
-            document.getElementById('panelToggle').textContent = phoneLayout.matches
-                ? (panelCollapsed ? '▲' : '▼')
-                : (panelCollapsed ? '›' : '‹');
-        }
-        // Phones start with the sheet closed and the "ships near bridge" box inside it
-        function applyPhoneLayout() {
-            const tracker = document.querySelector('.ship-tracker');
-            const panel = document.getElementById('shipsPanel');
-            panel.style.transition = 'none';   // switch layouts at once, without the sheet sliding
-            if (phoneLayout.matches) {
-                panel.querySelector('.panel-body').prepend(tracker);
-                if (!panelCollapsed) togglePanel();
-                const nav = document.querySelector('.site-nav'), here = nav.querySelector('[aria-current]');
-                nav.scrollLeft = here.offsetLeft - (nav.clientWidth - here.offsetWidth) / 2;   // keep this page's link in view
-            } else {
-                panel.after(tracker);
-                if (panelCollapsed) togglePanel();
-            }
-            void panel.offsetHeight;
-            panel.style.transition = '';
-            setPanelArrow();
-            setTimeout(() => map && map.invalidateSize(), 260);
-        }
-        phoneLayout.addEventListener('change', applyPhoneLayout);
-
-        function updateShipsList() {
-            const ships = Object.values(allShipsData)
-                .sort((a, b) => a.distance - b.distance);
-
-            document.getElementById('panelCount').textContent = ships.length + ' ship' + (ships.length !== 1 ? 's' : '');
-
-            if (ships.length === 0) {
-                document.getElementById('shipsTableBody').innerHTML =
-                    '<tr><td colspan="5" style="color:rgba(255,255,255,0.3);text-align:center;padding:16px;">Waiting for AIS data...</td></tr>';
-                return;
-            }
-
-            const rows = ships.map(ship => {
-                const static_ = shipStaticData[ship.mmsi] || {};
-                const dest = static_.destination || '—';
-                const thru = goesThruBridge(ship);
-                const distKm = ship.distance.toFixed(0);
-                const distMi = kmToMiles(ship.distance).toFixed(0);
-                const speed = ship.speed ? ship.speed.toFixed(1) + ' kts' : '—';
-
-                let statusBadge = '';
-                if (ship.distance < 5)
-                    statusBadge = '<span class="badge-near">Near bridge</span>';
-                else if (ship.direction === 'Approaching')
-                    statusBadge = '<span class="badge-approaching">▲ Approaching</span>';
-                else if (ship.direction === 'Departing')
-                    statusBadge = '<span class="badge-departing">▼ Departing</span>';
-
-                const flag = thru ? ' <span class="flag-bridge" title="Route passes through Mackinac Straits">⚓ thru straits</span>' : '';
-                const secsAgo = Math.floor((Date.now() - ship.lastUpdate) / 1000);
-                const updated = secsAgo < 60 ? secsAgo + 's ago' : Math.floor(secsAgo / 60) + 'm ago';
-                const freshColor = secsAgo < 15 ? '#00e676' : secsAgo < 60 ? '#fff' : 'rgba(255,255,255,0.35)';
-
-                return `<tr class="${thru ? 'through-bridge' : ''}">
-                    <td><b>${ship.name}</b>${flag}<br><span style="color:rgba(255,255,255,0.35);font-size:10px;">${ship.type}</span></td>
-                    <td><span class="dest-text">${dest}</span><br><span style="color:rgba(255,255,255,0.3);font-size:10px;">${statusBadge}</span></td>
-                    <td>${speed}</td>
-                    <td>${distKm} km<br><span style="color:rgba(255,255,255,0.4);font-size:10px;">${distMi} mi</span></td>
-                    <td style="color:${freshColor};font-family:monospace;font-size:11px;font-weight:bold;">${updated}</td>
-                </tr>`;
-            }).join('');
-
-            document.getElementById('shipsTableBody').innerHTML = rows;
-        }
-
-        // Map state
-        let map = null;
-        let shipMapMarkers = {};
-        let aisMessageCount = 0;
-
-        function resetMapView() {
-            if (map) map.setView([BRIDGE_LAT, BRIDGE_LON], 10);
-        }
-
-        function initMap() {
-            map = L.map('map', { center: [BRIDGE_LAT, BRIDGE_LON], zoom: 10 }); // centered on Mackinac Bridge
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
-                maxZoom: 18
-            }).addTo(map);
-            L.marker([BRIDGE_LAT, BRIDGE_LON], {
-                icon: L.divIcon({ html: '🌉', className: 'bridge-icon', iconSize: [28, 28], iconAnchor: [14, 14] })
-            }).addTo(map).bindPopup('<b>Mackinac Bridge</b>');
-            // 100km tracking radius
-            L.circle([BRIDGE_LAT, BRIDGE_LON], {
-                radius: 100000, color: '#4fc3f7', weight: 1.5, dashArray: '6 6', fillOpacity: 0.04
-            }).addTo(map);
-            // 0.8km bridge passage zone
-            L.circle([BRIDGE_LAT, BRIDGE_LON], {
-                radius: 800, color: '#ef5350', weight: 1.5, dashArray: '4 4', fillOpacity: 0.06
-            }).addTo(map);
-        }
-
-        function getMarkerColor(ship) {
-            if (ship.distance < 5) return '#ef5350';
-            if (ship.direction === 'Approaching') return '#00e676';
-            if (ship.direction === 'Departing') return '#ff9800';
-            return '#90caf9';
-        }
-
-        function updateMapMarker(ship) {
-            if (!map || !ship.lat || !ship.lon) return;
-            const color = getMarkerColor(ship);
-            const popup = `<b>${ship.name || 'Unknown'}</b><br>
-                Speed: ${ship.speed ? ship.speed.toFixed(1) + ' kts' : '—'}<br>
-                Distance: ${ship.distance ? ship.distance.toFixed(1) + ' km from bridge' : '—'}<br>
-                Direction: ${ship.direction || '—'}`;
-            if (shipMapMarkers[ship.mmsi]) {
-                shipMapMarkers[ship.mmsi].setLatLng([ship.lat, ship.lon])
-                    .setStyle({ fillColor: color })
-                    .setPopupContent(popup);
-            } else {
-                shipMapMarkers[ship.mmsi] = L.circleMarker([ship.lat, ship.lon], {
-                    radius: 8, fillColor: color, color: '#fff', weight: 1.5, fillOpacity: 0.9
-                }).addTo(map).bindPopup(popup);
-            }
-            document.getElementById('mapShipCount').textContent = Object.keys(shipMapMarkers).length;
-        }
-
-        function removeMapMarker(mmsi) {
-            if (shipMapMarkers[mmsi] && map) {
-                map.removeLayer(shipMapMarkers[mmsi]);
-                delete shipMapMarkers[mmsi];
-                document.getElementById('mapShipCount').textContent = Object.keys(shipMapMarkers).length;
-            }
-        }
-
-        function incrementAISCounter() {
-            aisMessageCount++;
-            document.getElementById('aisCount').textContent = aisMessageCount;
-        }
-
         // Calculate distance between two coordinates (Haversine formula)
         function calculateDistance(lat1, lon1, lat2, lon2) {
             const R = 6371;
@@ -940,17 +285,6 @@
             return (diff < 90 || diff > 270) ? "Approaching" : "Departing";
         }
 
-        function formatTimeAgo(timestamp) {
-            const seconds = Math.floor((Date.now() - timestamp) / 1000);
-            if (seconds < 60) return seconds + 's ago';
-            const minutes = Math.floor(seconds / 60);
-            if (minutes < 60) return minutes + 'm ago';
-            const hours = Math.floor(minutes / 60);
-            if (hours < 24) return hours + 'h ago';
-            const days = Math.floor(hours / 24);
-            return days + 'd ago';
-        }
-
         function calculateETA(distanceKm, speedKnots) {
             if (speedKnots < 1) return null; // Ship is stopped
             
@@ -968,30 +302,13 @@
             return hours + " hr " + mins + " min";
         }
 
-        function triggerAlert() {
-            const tracker = document.querySelector('.ship-tracker');
-            
-            // Clear any existing alert
-            if (alertTimeout) {
-                clearTimeout(alertTimeout);
-            }
-            
-            // Add alert class
-            tracker.classList.add('alert-active');
-            
-            // Remove after 10 seconds
-            alertTimeout = setTimeout(() => {
-                tracker.classList.remove('alert-active');
-            }, 10000);
-        }
-
         function updateTimestamp() {
             const now = Date.now();
             const secondsAgo = Math.floor((now - lastUpdateTime) / 1000);
             const timestampEl = document.getElementById('lastUpdate');
             
             if (secondsAgo < 5) {
-                timestampEl.textContent = 'Just now';
+                timestampEl.textContent = 'just now';
             } else if (secondsAgo < 60) {
                 timestampEl.textContent = secondsAgo + ' seconds ago';
             } else {
@@ -1000,225 +317,350 @@
             }
         }
 
-        function selectShipsToDisplay(ships) {
-            // Separate ships by direction
-            const approaching = ships.filter(s => s.direction === 'Approaching');
-            const movingAway = ships.filter(s => s.direction !== 'Approaching');
-            
-            // Sort both by distance (closest first)
-            approaching.sort((a, b) => a.distance - b.distance);
-            movingAway.sort((a, b) => a.distance - b.distance);
-            
-            let selectedShips = [];
-            
-            // Priority 1: Show up to 2 approaching ships (closest ones)
-            if (approaching.length >= 2) {
-                selectedShips = approaching.slice(0, 2);
-            } else if (approaching.length === 1) {
-                // 1 approaching + 1 closest moving away
-                selectedShips.push(approaching[0]);
-                if (movingAway.length > 0) {
-                    selectedShips.push(movingAway[0]);
-                }
-            } else {
-                // No approaching ships, show 2 closest overall
-                selectedShips = movingAway.slice(0, 2);
-            }
-            
-            return selectedShips;
-        }
+        // ── Map ──────────────────────────────────────────────────────────────
+        // The water shows the real lake bed (NOAA depth model) and the land real aerial photos with real hills (USGS), both made into the
+        // pictures in pages/bed. Shorelines, roads and names come from OpenStreetMap.
+        const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)'), phoneLayout = matchMedia('(max-width: 768px)');
+        const EAST = '#4bcb97', WEST = '#f2bf4e', STILL = '#a9bccd', HULL = '#f0736b', SEA = '#7cc9ea', TEXT = '#eef3f7', MILE = 1609.344;
+        const HOME = [[-85.52, 45.6], [-83.98, 46.03]], LAKES = [[-92.4, 41.3], [-76, 49]], BED = { lakes: [-92.4, 41.2, -75.9, 49.1], straits: [-85.95, 45.25, -83.45, 46.2], 'land-straits': [-85.95, 45.25, -83.45, 46.2], 'land-lakes': [-114, 35, -60, 55] };
+        const TOWN = [-84.757, 45.763, -84.7085, 45.7925];   // sharp photos of Mackinaw City, made by tools/town.py
+        const near = { Bold: ['Bold', 'Overpass'], Plain: ['Overpass'] };   // the first name only sets the weight; the letters are the page's own font
+        let map = null, ready = false, picked = null;
+        const seen = new Map();     // per ship: where she is drawn, and the way she came since the page opened
+        const routes = new Map();   // per ship: her way over the water to where she is going
 
-        function checkIfPassedBridge(ship) {
-            // Ship passed if within 0.5 miles of bridge center
-            return ship.distance < 0.8; // ~0.5 miles in km
-        }
+        // A point `m` metres from another, along a compass bearing
+        function ahead(lat, lon, bearing, m) { const r = bearing * Math.PI / 180; return [lat + m * Math.cos(r) / 111320, lon + m * Math.sin(r) / (111320 * Math.cos(lat * Math.PI / 180))]; }
+        const point = (lat, lon, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lon, lat] } });
+        const line = (coordinates, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
+        const all = features => ({ type: 'FeatureCollection', features });
+        const moving = s => s.speed >= 0.5, side = s => !moving(s) ? 'still' : Math.sin(s.course * Math.PI / 180) >= 0 ? 'e' : 'w', colour = s => ({ e: EAST, w: WEST, still: STILL })[side(s)];
+        const closing = s => moving(s) && s.direction === 'Approaching';
 
-        function generateTestData() {
-            console.log('🧪 TEST MODE ENABLED - Generating simulated ships');
-            
-            // Simulate 3 ships at different distances
-            shipData = [
-                {
-                    mmsi: 366972000,
-                    name: 'PAUL R. TREGURTHA',
-                    lat: 45.84,
-                    lon: -84.75,
-                    speed: 12.5,
-                    course: 135,
-                    type: 'Great Lakes Freighter',
-                    distance: 5.2,  // Start further out
-                    direction: 'Approaching',
-                    lastUpdate: Date.now()
+        function mapStyle() {
+            const osm = (id, type, layer, rest) => Object.assign({ id, type, source: 'osm', 'source-layer': layer }, rest), by = (...stops) => ['interpolate', ['exponential', 1.4], ['zoom'], ...stops];
+            // The Mackinac Bridge is drawn from its own measurements, so the road on it is left out. Close up the photos show the streets themselves
+            const span = { type: 'Polygon', coordinates: [[[-84.76, 45.785], [-84.71, 45.785], [-84.71, 45.843], [-84.76, 45.843], [-84.76, 45.785]]] };
+            const road = (id, classes, color, width, minzoom) => osm(id, 'line', 'transportation', { minzoom, filter: ['all', ['match', ['get', 'class'], classes, true, false], ['!=', ['get', 'brunnel'], 'tunnel'], ['!', ['all', ['==', ['get', 'brunnel'], 'bridge'], ['within', span]]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, 'line-opacity': by(14.2, 1, 15.6, .3) } });
+            const bed = k => { const [w, s, e, n] = BED[k]; return { type: 'image', url: new URL('/bed/' + k + '.webp', location.href).href, coordinates: [[w, n], [e, n], [e, s], [w, s]] }; };
+            const A = 5.98;
+            const ring = mi => line(Array.from({ length: 121 }, (_, i) => ahead(BRIDGE_LAT, BRIDGE_LON, i * 3, mi * MILE).reverse()), { label: mi + ' miles' });
+            // Sharper photos for looking closely. They stop at the Canadian border, so they are asked for in boxes that stay on this side
+            const photos = {}, boxes = [[-92, 41.7, -83.6, 46.09], [-92, 46.09, -84.4, 46.5], [-83.6, 43.05, -82.42, 45.5]];
+            boxes.forEach((bounds, i) => photos['photo' + i] = { type: 'raster', tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, minzoom: 11, maxzoom: 16, bounds, attribution: 'Photos and hills: USGS' });
+            const channel = [[-85.317, 45.914], [-85.167, 45.899], [-85.05, 45.853], [-84.933, 45.829], [-84.8, 45.832]];
+            return {
+                version: 8,
+                sources: {
+                    osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://openmaptiles.org">OpenMapTiles</a>, <a href="https://openfreemap.org">OpenFreeMap</a>' },
+                    lakes: bed('lakes'), straits: bed('straits'), 'land-lakes': bed('land-lakes'), 'land-straits': bed('land-straits'), ...photos,
+                    hills: { type: 'raster-dem', tiles: ['hills://https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 6, maxzoom: 12, encoding: 'terrarium' },
+                    town: { type: 'raster', tiles: [location.origin + '/bed/town/{z}/{x}/{y}.webp'], tileSize: 512, minzoom: 14, maxzoom: 17, bounds: TOWN },
+                    motels: { type: 'geojson', data: all(MOTELS.map(m => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [m.walls] } }))) },
+                    span: { type: 'geojson', data: mapBridge.data(BRIDGE_LAT, BRIDGE_LON, A), tolerance: .05 },
+                    bridge: { type: 'geojson', data: all([point(BRIDGE_LAT, BRIDGE_LON, { label: 'Mackinac Bridge' })]) },
+                    marks: { type: 'geojson', attribution: 'Depths: <a href="https://www.ncei.noaa.gov/products/great-lakes-bathymetry">NOAA</a>', data: all([ring(10), ring(20), ring(40), line(channel, { bed: 'Drowned river channel' }),
+                        point(45.985, -85.42, { lake: 'Lake Michigan', c: WEST, near: 1 }), point(45.79, -84.1, { lake: 'Lake Huron', c: EAST, near: 1 }),
+                        point(43.6, -87.1, { lake: 'Lake Michigan', c: SEA }), point(44.7, -82.3, { lake: 'Lake Huron', c: SEA }), point(47.7, -87.6, { lake: 'Lake Superior', c: SEA }), point(42.2, -81.2, { lake: 'Lake Erie', c: SEA }), point(43.65, -77.9, { lake: 'Lake Ontario', c: SEA })]) },
+                    routes: { type: 'geojson', data: all([]) }, trails: { type: 'geojson', data: all([]) }, hulls: { type: 'geojson', data: all([]) }, ships: { type: 'geojson', data: all([]) }
                 },
-                {
-                    mmsi: 367364000,
-                    name: 'AMERICAN SPIRIT',
-                    lat: 45.79,
-                    lon: -84.70,
-                    speed: 9.8,
-                    course: 320,
-                    type: 'Cargo',
-                    distance: 8.5,  // Further away, moving away
-                    direction: 'Departing',
-                    lastUpdate: Date.now()
-                },
-                {
-                    mmsi: 366710000,
-                    name: 'EDWIN H. GOTT',
-                    lat: 45.82,
-                    lon: -84.73,
-                    speed: 11.2,
-                    course: 180,
-                    type: 'Great Lakes Freighter',
-                    distance: 3.8,  // Closer, also approaching
-                    direction: 'Approaching',
-                    lastUpdate: Date.now()
-                }
-            ];
-            
-            // Add static data with destinations and dimensions
-            shipStaticData = {
-                366972000: {
-                    destination: 'DULUTH MN',
-                    name: 'PAUL R. TREGURTHA',
-                    length: 1013,
-                    width: 105
-                },
-                367364000: {
-                    destination: 'DETROIT MI',
-                    name: 'AMERICAN SPIRIT',
-                    length: 1004,
-                    width: 105
-                },
-                366710000: {
-                    destination: 'SUPERIOR WI',
-                    name: 'EDWIN H. GOTT',
-                    length: 1004,
-                    width: 105
-                }
+                layers: [
+                    { id: 'land', type: 'background', paint: { 'background-color': '#141f27' } },
+                    { id: 'land-lakes', type: 'raster', source: 'land-lakes', paint: { 'raster-fade-duration': 0 } },
+                    { id: 'land-straits', type: 'raster', source: 'land-straits', minzoom: 6.5, paint: { 'raster-fade-duration': 0, 'raster-opacity': by(6.5, 0, 7.6, 1) } },
+                    ...boxes.map((_, i) => ({ id: 'photo' + i, type: 'raster', source: 'photo' + i, minzoom: 11.5, paint: { 'raster-brightness-max': by(12.5, .6, 14.8, .8), 'raster-saturation': -.05, 'raster-opacity': by(11.5, 0, 12.8, 1) } })),
+                    osm('water', 'fill', 'water', { filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': '#2d7089' } }),
+                    { id: 'bed-lakes', type: 'raster', source: 'lakes', paint: { 'raster-fade-duration': 0 } },
+                    { id: 'bed-straits', type: 'raster', source: 'straits', minzoom: 7.5, paint: { 'raster-fade-duration': 0, 'raster-opacity': by(7.5, 0, 8.6, 1, 13, 1, 15, .7) } },
+                    { id: 'town', type: 'raster', source: 'town', minzoom: 13.6, paint: { 'raster-opacity': by(13.6, 0, 14.4, 1), 'raster-brightness-max': by(14, .72, 15.5, .92), 'raster-contrast': .06, 'raster-saturation': .08 } },
+                    osm('rivers', 'line', 'waterway', { minzoom: 9, paint: { 'line-color': '#28617a', 'line-width': by(9, .5, 14, 2.5) } }),
+                    { id: 'rings', type: 'line', source: 'marks', filter: ['has', 'label'], paint: { 'line-color': TEXT, 'line-opacity': .17, 'line-width': 1 } },
+                    road('streets', ['minor', 'tertiary', 'secondary'], 'rgba(214,220,208,.3)', by(10.5, .4, 15, 4), 10.5), road('roads', ['primary', 'trunk'], 'rgba(222,224,210,.42)', by(7, .4, 14, 4.5), 7), road('motorway', ['motorway'], 'rgba(236,230,210,.55)', by(6, .6, 10, 1.6, 14, 5), 6),
+                    osm('buildings', 'fill', 'building', { minzoom: 14, paint: { 'fill-color': '#dfe3da', 'fill-opacity': by(14, .14, 15, 0) } }),
+                    { id: 'motel-glow', type: 'line', source: 'motels', minzoom: 13.4, layout: { 'line-join': 'round' }, paint: { 'line-color': WEST, 'line-width': by(14, 6, 18, 30), 'line-blur': by(14, 5, 18, 26), 'line-opacity': .85 } },
+                    { id: 'motel-roof', type: 'fill', source: 'motels', minzoom: 13.4, paint: { 'fill-color': WEST, 'fill-opacity': by(14, .8, 17, .34) } }, { id: 'motel-walls', type: 'line', source: 'motels', minzoom: 13.4, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffd978', 'line-width': by(14, 1.2, 18, 5) } },
+                    osm('border', 'line', 'boundary', { filter: ['==', ['get', 'admin_level'], 2], paint: { 'line-color': '#a9bccd', 'line-opacity': .3, 'line-width': 1, 'line-dasharray': [5, 4] } }),
+                    { id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': TEXT, 'line-opacity': .45, 'line-width': by(8, 1.5, 14, 4) } },
+                    { id: 'routes', type: 'line', source: 'routes', layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-opacity': ['case', ['get', 'on'], .95, .4], 'line-width': ['case', ['get', 'on'], 2.6, 1.6], 'line-dasharray': [2.5, 2] } },
+                    ...mapBridge.layers(),
+                    { id: 'near-ring', type: 'circle', source: 'ships', filter: ['get', 'near'], paint: { 'circle-radius': by(5, 10, 9, 21), 'circle-color': HULL, 'circle-opacity': .16, 'circle-stroke-color': HULL, 'circle-stroke-width': 2.5 } },
+                    { id: 'picked-ring', type: 'circle', source: 'ships', filter: ['get', 'on'], paint: { 'circle-radius': 27, 'circle-opacity': 0, 'circle-stroke-color': TEXT, 'circle-stroke-width': 2 } },
+                    { id: 'hulls', type: 'fill-extrusion', source: 'hulls', minzoom: 12, paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'] } },
+                    osm('street-names', 'symbol', 'transportation_name', { minzoom: 14.8, filter: ['!=', ['get', 'name'], 'Mackinac Bridge'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': near.Plain, 'text-size': by(15, 12, 18, 16) }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(14,22,18,.85)', 'text-halo-width': 1.6 } }),
+                    { id: 'place-names', type: 'symbol', source: 'osm', 'source-layer': 'place', minzoom: 5, filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'island'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': near.Plain, 'text-size': by(6, 11, 13, 15), 'text-max-width': 7, 'text-padding': 8, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 20] }, paint: { 'text-color': '#e6ebe4', 'text-halo-color': 'rgba(14,22,18,.85)', 'text-halo-width': 1.5 } },
+                    { id: 'ring-names', type: 'symbol', source: 'marks', filter: ['has', 'label'], minzoom: 7.5, maxzoom: 12, layout: { 'symbol-placement': 'line', 'symbol-spacing': 700, 'text-field': ['get', 'label'], 'text-font': near.Plain, 'text-size': 12.5 }, paint: { 'text-color': '#cfdbe4', 'text-opacity': .7, 'text-halo-color': 'rgba(12,34,48,.8)', 'text-halo-width': 1.2 } },
+                    { id: 'channel-name', type: 'symbol', source: 'marks', filter: ['has', 'bed'], minzoom: 9.3, maxzoom: 14, layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'bed'], 'text-font': near.Plain, 'text-size': 13, 'text-letter-spacing': .06, 'text-offset': [0, -.5] }, paint: { 'text-color': '#cbe4ef', 'text-opacity': .8 } },
+                    { id: 'lake-names', type: 'symbol', source: 'marks', filter: ['has', 'near'], minzoom: 7.5, layout: { 'text-field': ['get', 'lake'], 'text-font': near.Bold, 'text-size': by(8, 17, 11, 30) }, paint: { 'text-color': ['get', 'c'], 'text-opacity': .8, 'text-halo-color': 'rgba(12,40,62,.55)', 'text-halo-width': 1.5 } },
+                    { id: 'lake-names-far', type: 'symbol', source: 'marks', filter: ['all', ['has', 'lake'], ['!', ['has', 'near']]], maxzoom: 7.5, layout: { 'text-field': ['get', 'lake'], 'text-font': near.Bold, 'text-size': 17, 'text-max-width': 5 }, paint: { 'text-color': '#cbe4ef', 'text-opacity': .8 } },
+                    { id: 'bridge-name', type: 'symbol', source: 'bridge', filter: ['has', 'label'], layout: { 'text-field': ['get', 'label'], 'text-font': near.Bold, 'text-size': by(6, 13, 12, 17, 15, 24), 'text-anchor': 'left', 'text-offset': by(6, ['literal', [1, 0]], 13, ['literal', [2.2, .4]], 15, ['literal', [6, 1]]), 'text-justify': 'auto', 'text-max-width': 6 }, paint: { 'text-color': TEXT, 'text-halo-color': '#0f2f47', 'text-halo-width': 1.8 } },
+                    { id: 'ships', type: 'symbol', source: 'ships', layout: { 'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, ['*', .5, ['get', 'size']], 9, ['get', 'size']], 'symbol-sort-key': ['get', 'mi'], 'text-field': ['format', ['get', 'name'], { 'text-font': ['literal', near.Bold] }, '\n', {}, ['get', 'sub'], { 'font-scale': .86 }], 'text-font': near.Plain, 'text-size': 15, 'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'bottom-left', 'bottom-right', 'top-left', 'top-right'], 'text-radial-offset': 1.55, 'text-justify': 'auto', 'text-optional': true, 'text-max-width': 14 },
+                        paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 13, 1, 13.8, ['case', ['get', 'real'], 0, 1]], 'text-color': TEXT, 'text-halo-color': '#0c2a41', 'text-halo-width': 1.8 } }
+                ]
             };
-            
-            // Mark ships as known
-            knownShipMMSIs.add(366972000);
-            knownShipMMSIs.add(367364000);
-            knownShipMMSIs.add(366710000);
-            
-            // Simulate 1 recent ship
-            recentShips = [
-                {
-                    mmsi: 367430000,
-                    name: 'JAMES R. BARKER',
-                    direction: 'Approaching',
-                    leftTime: Date.now() - (1000 * 60 * 8) // 8 minutes ago
-                }
-            ];
-            
-            lastUpdateTime = Date.now();
-            updateConnectionStatus('TEST MODE - Dynamic Simulation', true);
-            updateDisplay();
-            updateTimestamp();
-            
-            // Trigger test alert after 2 seconds
-            setTimeout(() => {
-                console.log('🧪 Triggering test alert');
-                triggerAlert();
-            }, 2000);
-            
-            // Start dynamic updates
-            startDynamicTestMode();
         }
 
-        function startDynamicTestMode() {
-            console.log('🎬 Starting dynamic ship simulation...');
-            
-            // Update ship positions every 5 seconds
-            setInterval(() => {
-                shipData.forEach(ship => {
-                    if (ship.direction === 'Approaching') {
-                        // Move closer to bridge (decrease distance)
-                        ship.distance -= 0.3;  // ~0.3 km closer every 5 seconds
-                        
-                        // Check if passed bridge
-                        if (ship.distance < 0.5) {
-                            console.log('🌉 Ship passed bridge:', ship.name);
-                            // Will be handled by main cleanup interval
-                        }
-                    } else {
-                        // Moving away - increase distance
-                        ship.distance += 0.2;
-                        
-                        // Remove if too far
-                        if (ship.distance > 25) {
-                            console.log('👋 Ship left tracking area:', ship.name);
-                        }
+        function drawIcon(w, h, paint) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d', { willReadFrequently: true }); g.scale(2, 2); paint(g); return g.getImageData(0, 0, w * 2, h * 2); }
+        function addIcons() {
+            const hull = c => drawIcon(20, 38, g => { g.beginPath(); g.moveTo(10, 2); g.bezierCurveTo(14.6, 7, 16.5, 11, 16.5, 16); g.lineTo(16.5, 34); g.quadraticCurveTo(16.5, 36, 14.5, 36); g.lineTo(5.5, 36); g.quadraticCurveTo(3.5, 36, 3.5, 34); g.lineTo(3.5, 16); g.bezierCurveTo(3.5, 11, 5.4, 7, 10, 2); g.closePath(); g.fillStyle = c; g.fill(); g.lineWidth = 1.8; g.strokeStyle = '#0a1522'; g.stroke(); g.fillStyle = '#0a1522'; g.fillRect(6.5, 29, 7, 3.4); });
+            const put = (n, d) => map.addImage(n, d, { pixelRatio: 2 });
+            put('ship-e', hull(EAST)); put('ship-w', hull(WEST)); put('ship-still', drawIcon(20, 20, g => { g.beginPath(); g.arc(10, 10, 6, 0, 7); g.fillStyle = '#0c2a41'; g.fill(); g.lineWidth = 5.4; g.strokeStyle = '#0a1522'; g.stroke(); g.lineWidth = 3; g.strokeStyle = STILL; g.stroke(); }));
+        }
+
+        const room = () => phoneLayout.matches ? { top: 20 + $('cam').offsetHeight, left: 20, right: 20, bottom: $('shipsPanel').offsetHeight + 16 } : { top: 30, right: 30, bottom: 70, left: $('shipsPanel').classList.contains('collapsed') ? 30 : $('shipsPanel').offsetWidth + 36 };
+        function showArea(which, quick) {
+            if (!map) return;
+            $('viewStraits').setAttribute('aria-pressed', which === 'straits'); $('viewLakes').setAttribute('aria-pressed', which === 'lakes'); $('viewTown').setAttribute('aria-pressed', which === 'town');
+            raiseHills(false);
+            map.fitBounds(which === 'lakes' ? LAKES : which === 'town' ? phoneLayout.matches ? [[-84.7312, 45.7815], [-84.7235, 45.7888]] : [[-84.7335, 45.7803], [-84.7185, 45.7893]] : phoneLayout.matches ? [[-84.98, 45.66], [-84.4, 46]] : HOME, { padding: room(), pitch: 0, bearing: 0, duration: quick || calm.matches ? 0 : 1500, essential: true });
+        }
+        function unpress() { for (const id of ['viewStraits', 'viewTown', 'viewLakes']) $(id).setAttribute('aria-pressed', false); }
+        function resetMapView() { pick(null); showArea('straits'); }
+
+        // Real hills, raised when the map is tilted to look at a ship. The elevation tiles have a few broken points (kilometres high
+        // or deep), so every tile is checked on its way in.
+        function addHills() {
+            maplibregl.addProtocol('hills', async (req, stop) => {
+                const r = await fetch(req.url.slice(8), { signal: stop.signal }); if (!r.ok) throw new Error(r.status);
+                const pic = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'); c.width = pic.width; c.height = pic.height;
+                const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(pic, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+                const W = c.width, H = c.height, m = new Float32Array(W * H), near = [];
+                for (let i = 0; i < m.length; i++) { const v = p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768; m[i] = v < 60 || v > 1000 ? 177 : v; }
+                // A point far off the middle value of its neighbours is a false spike, not a hill
+                for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                    const i = y * W + x, v = m[i], l = m[x ? i - 1 : i], r = m[x < W - 1 ? i + 1 : i], u = m[y ? i - W : i], b = m[y < H - 1 ? i + W : i]; let out = v;
+                    if (Math.max(l, r, u, b, v) - Math.min(l, r, u, b, v) > 12) {
+                        near.length = 0; for (let j = Math.max(0, y - 2); j <= Math.min(H - 1, y + 2); j++) for (let k = Math.max(0, x - 2); k <= Math.min(W - 1, x + 2); k++) near.push(m[j * W + k]);
+                        near.sort((a, b) => a - b); const mid = near[near.length >> 1]; if (Math.abs(v - mid) > 12) out = mid;
                     }
-                    
-                    ship.lastUpdate = Date.now();
-                });
-                
-                // Remove ships that are too far or passed
-                const beforeCount = shipData.length;
-                shipData = shipData.filter(s => s.distance < 25 && s.distance >= 0);
-                
-                if (shipData.length < beforeCount) {
-                    console.log('🔄 Ships removed, adding new ship...');
-                    // Add a new ship randomly
-                    addRandomTestShip();
+                    const e = out + 32768; p[i * 4] = e >> 8; p[i * 4 + 1] = e & 255; p[i * 4 + 2] = (e % 1) * 256;
                 }
-                
-                lastUpdateTime = Date.now();
-                updateDisplay();
-                updateTimestamp();
-                
-            }, 5000);  // Update every 5 seconds
+                g.putImageData(d, 0, 0); return { data: await (await new Promise(f => c.toBlob(f, 'image/png'))).arrayBuffer() };
+            });
+        }
+        function raiseHills(up) { if (ready && !!map.getTerrain() !== up) map.setTerrain(up ? { source: 'hills', exaggeration: 1.5 } : null); }
+
+        // Our two motels, at their real buildings
+        const MOTELS = [{ name: 'Riviera Motel', note: 'Home of the Freighter Cam', url: 'https://shadowofthebridge.com/', lat: 45.786836, lon: -84.728355, side: 'l', walls: [[-84.728173, 45.78671], [-84.728171, 45.787111], [-84.728272, 45.787111], [-84.728274, 45.78682], [-84.728548, 45.786821], [-84.728548, 45.786711], [-84.728173, 45.78671]] },
+            { name: 'American Boutique Inn', url: 'https://americanboutiquemackinaw.com/', lat: 45.78608, lon: -84.727301, side: 'r', walls: [[-84.727445, 45.786204], [-84.727325, 45.786204], [-84.727324, 45.786031], [-84.727062, 45.786032], [-84.727061, 45.785944], [-84.727444, 45.785943], [-84.727445, 45.786204]] }];
+
+        // The Freighter Cam over the map. The tracker finds the stream (its video ID changes when it restarts); it plays muted, as browsers require
+        let freighterCam = null, camPlaying = null; const mapPlayer = LiveCam.player($('camPic'), { tools: $('camTools') });
+        function showFreighterCam(on, keep) {
+            const show = !!on && !!freighterCam, was = !$('cam').hidden; $('cam').hidden = !show; $('camOpen').hidden = show || !freighterCam; document.body.classList.toggle('has-cam', show);
+            if (show !== was && phoneLayout.matches && map && $('viewStraits').getAttribute('aria-pressed') === 'true') showArea('straits');   // the map makes room for the picture
+            if (keep) try { localStorage.setItem('camMap', on ? 'on' : 'off'); } catch (e) { /* private window */ }
+            if (!show) { mapPlayer.stop(); camPlaying = null; return; }
+            if (camPlaying === freighterCam.videoId) return; camPlaying = freighterCam.videoId; tuckCam(false);
+            mapPlayer.play(camPlaying, 'Freighter Cam live stream');
+        }
+        // Its buttons fold away after a few seconds, leaving the picture; pointing at it, or its small arrow, brings them back
+        let tuckTimer = 0;
+        function tuckCam(on) { $('cam').classList.toggle('tuck', on); $('camMenu').setAttribute('aria-expanded', !on); clearTimeout(tuckTimer); if (!on && !$('cam').hidden) tuckTimer = setTimeout(tryTuck, 4500); }
+        function tryTuck() { const f = document.activeElement, c = $('cam'); if (matchMedia('(hover: hover)').matches && c.matches(':hover') || c.contains(f) && f.matches('button:focus-visible, a:focus-visible')) tuckTimer = setTimeout(tryTuck, 1500); else tuckCam(true); }
+        async function loadFreighterCam() {
+            try { const r = await fetch(`${HTTP_SERVER_URL}/api/live-streams`); if (!r.ok) throw new Error(r.status); freighterCam = ((await r.json()).cams || []).find(c => c.key === 'freighter') || null; } catch (e) { if (!camPlaying) freighterCam = null; }
+            let want = phoneLayout.matches || innerHeight < 520 ? 'off' : 'on'; try { want = localStorage.getItem('camMap') || want; } catch (e) { /* private window */ } showFreighterCam(want === 'on');
         }
 
-        function addRandomTestShip() {
-            const shipNames = [
-                { name: 'MESABI MINER', mmsi: 366999000, dest: 'GARY IN' },
-                { name: 'BURNS HARBOR', mmsi: 366998000, dest: 'CLEVELAND OH' },
-                { name: 'INDIANA HARBOR', mmsi: 366997000, dest: 'CHICAGO IL' },
-                { name: 'CASON J CALLAWAY', mmsi: 366996000, dest: 'TOLEDO OH' }
-            ];
-            
-            const randomShip = shipNames[Math.floor(Math.random() * shipNames.length)];
-            const isApproaching = Math.random() > 0.3;  // 70% chance of approaching
-            
-            const newShip = {
-                mmsi: randomShip.mmsi,
-                name: randomShip.name,
-                lat: 45.80 + (Math.random() - 0.5) * 0.1,
-                lon: -84.72 + (Math.random() - 0.5) * 0.1,
-                speed: 8 + Math.random() * 6,  // 8-14 knots
-                course: isApproaching ? 135 : 315,
-                type: 'Great Lakes Freighter',
-                distance: isApproaching ? 10 + Math.random() * 5 : 5 + Math.random() * 3,
-                direction: isApproaching ? 'Approaching' : 'Departing',
-                lastUpdate: Date.now()
-            };
-            
-            // Don't add duplicates
-            if (!shipData.find(s => s.mmsi === newShip.mmsi)) {
-                shipData.push(newShip);
-                
-                shipStaticData[newShip.mmsi] = {
-                    destination: randomShip.dest,
-                    name: newShip.name,
-                    length: 600 + Math.floor(Math.random() * 400),  // 600-1000 ft
-                    width: 68 + Math.floor(Math.random() * 40)  // 68-108 ft
-                };
-                
-                console.log('➕ New test ship added:', newShip.name, 
-                           '(' + newShip.direction + ', ' + newShip.distance.toFixed(1) + ' km)');
-                
-                // Trigger alert if approaching and new
-                if (isApproaching && !knownShipMMSIs.has(newShip.mmsi)) {
-                    triggerAlert();
-                }
-                
-                knownShipMMSIs.add(newShip.mmsi);
-            }
+        async function initMap() {
+            const fail = why => { console.error('Map:', why); $('mapNote').textContent = 'The map can’t be drawn in this browser. The list of ships still works.'; $('mapNote').hidden = false; };
+            if (!window.maplibregl) return fail('library not loaded');
+            await Promise.race([Promise.all(['400 16px Overpass', '800 16px Overpass'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
+            addHills();
+            try {
+                map = new maplibregl.Map({ container: 'map', style: mapStyle(), center: [BRIDGE_LON, BRIDGE_LAT], zoom: 8, minZoom: 4, maxZoom: 18, maxBounds: [[-113.8, 35.2], [-60.2, 54.8]], dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false, fadeDuration: calm.matches ? 0 : 200 });
+            } catch (e) { map = null; return fail(e.message); }
+            map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: true }));
+            map.on('styledata', () => { if (!map.hasImage('ship-e')) addIcons(); });
+            for (const p of MOTELS) { const a = el('a', 'pin ' + p.side); a.href = p.url; a.target = '_blank'; a.rel = 'noopener'; a.append(el('i'), el('b', null, p.name)); if (p.note) a.append(el('small', null, p.note)); a.setAttribute('aria-label', p.name + ', Mackinaw City. Opens the motel website'); a.addEventListener('click', e => e.stopPropagation()); new maplibregl.Marker({ element: a, anchor: 'top-left' }).setLngLat([p.lon, p.lat]).addTo(map); a.setAttribute('aria-label', p.name + ', Mackinaw City. Opens the motel website'); a.removeAttribute('role'); }
+            const near = () => { const z = map.getZoom(), c = $('map').classList; c.toggle('near-town', z > 13); c.toggle('far-out', z < 7.2); }; map.on('zoom', near);
+            showArea('straits', true); near();
+            map.on('load', () => { ready = true; const a = document.querySelector('.maplibregl-ctrl-attrib'); a.removeAttribute('open'); a.classList.remove('maplibregl-compact-show'); drawShips(); drawRoutes(); });
+            map.on('click', e => { const r = 16, hit = ready && map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['ships', 'hulls'] })[0]; pick(hit ? hit.properties.mmsi : null, true); });
+            map.on('mousemove', e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ['ships', 'hulls'] }).length ? 'pointer' : ''; });
+            map.on('movestart', e => { if (e.originalEvent) unpress(); });
+            let tilted = false; const lean = () => { const t = map.getPitch() > 12; if (t !== tilted && map.getLayer('mb-solid')) mapBridge.tilt(map, tilted = t); }; map.on('pitch', lean); map.on('styledata', lean);
         }
+
+        // Between two reports a ship keeps gliding on her last course and speed (3 minutes at most); a new report eases her onto it
+        function shown(v, t) {
+            const s = v.ship, go = moving(s) ? Math.min(Math.max(0, t - s.lastUpdate), 180000) / 1000 * s.speed * .514444 : 0, [lat, lon] = ahead(s.lat, s.lon, s.course, go), k = Math.exp(-(t - v.at) / 900);
+            return [lat + v.dLat * k, lon + v.dLon * k];
+        }
+        function placeShip(ship) {
+            if (!Number.isFinite(ship.lat) || !Number.isFinite(ship.lon) || !ship.lat || !ship.lon) return;
+            const now = Date.now(), old = seen.get(ship.mmsi), v = { ship, at: now, dLat: 0, dLon: 0, trail: old ? old.trail : [] };
+            if (old) { const was = shown(old, now), is = shown(v, now); if (Math.abs(was[0] - is[0]) < .02 && Math.abs(was[1] - is[1]) < .03) { v.dLat = was[0] - is[0]; v.dLon = was[1] - is[1]; } }
+            const end = v.trail[v.trail.length - 1]; if (moving(ship) && (!end || Math.hypot(end[0] - ship.lon, end[1] - ship.lat) > .0004)) { v.trail.push([ship.lon, ship.lat]); if (v.trail.length > 240) v.trail.shift(); }
+            seen.set(ship.mmsi, v); $('mapShipCount').textContent = seen.size;
+        }
+        function forgetShip(mmsi) { seen.delete(mmsi); routes.delete(mmsi); if (picked === mmsi) pick(null); $('mapShipCount').textContent = seen.size; }
+
+        // Up close she is drawn at her real length and width, pointing the way she moves
+        function hullShape(lat, lon, course, L, W, part) {
+            const P = part ? [[-.4, -.46], [-.4, -.36], [.4, -.36], [.4, -.46]] : [[-.5, -.47], [-.42, -.5], [.42, -.5], [.5, -.47], [.5, .34], [.36, .43], [.14, .49], [0, .5], [-.14, .49], [-.36, .43], [-.5, .34]];
+            const c = P.map(([x, y]) => { const a = ahead(lat, lon, course, y * L); return ahead(a[0], a[1], course + 90, x * W).reverse(); }); c.push(c[0]); return { type: 'Polygon', coordinates: [c] };
+        }
+        function drawShips() {
+            if (!ready) return;
+            const t = Date.now(), ships = [], hulls = [], trails = [];
+            seen.forEach((v, mmsi) => {
+                const s = v.ship, st = shipStaticData[mmsi] || {}, [lat, lon] = shown(v, t), mi = kmToMiles(s.distance), real = moving(s) && st.length > 0 && st.width > 0, k = side(s);
+                ships.push(point(lat, lon, { mmsi, name: s.name, sub: moving(s) ? s.speed.toFixed(0) + ' knots' : 'stopped', mi, icon: 'ship-' + k, turn: k === 'still' ? 0 : s.course, size: k === 'still' ? 1 : Math.max(.78, Math.min(1.15, (st.length || 500) / 750)), near: mi < 3, on: mmsi === picked, real }));
+                if (real) { const L = st.length / 3.28084, W = st.width / 3.28084, c = colour(s); hulls.push({ type: 'Feature', properties: { mmsi, c, b: 0, h: 9 }, geometry: hullShape(lat, lon, s.course, L, W) }, { type: 'Feature', properties: { mmsi, c: TEXT, b: 9, h: 24 }, geometry: hullShape(lat, lon, s.course, L, W, 'house') }); }
+                if (v.trail.length > 1) trails.push(line([...v.trail.slice(0, -1), [lon, lat]]));
+            });
+            map.getSource('ships').setData(all(ships)); map.getSource('hulls').setData(all(hulls)); map.getSource('trails').setData(all(trails));
+        }
+        // Up close the glide shows, so draw more often there
+        (function glide() { if (ready && !document.hidden && [...seen.values()].some(v => moving(v.ship))) drawShips(); setTimeout(glide, calm.matches ? 5000 : ready && map.getZoom() > 12 ? 120 : 1000); })();
+
+        // ── Routes: the shortest way over open water on a grid made from the depth model ──
+        let water = null;
+        const LANES = [   // narrow passages ships use that are finer than the grid
+            [[45.79, -84.80], [BRIDGE_LAT, BRIDGE_LON], [45.825, -84.66], [45.8435, -84.622], [45.853, -84.58], [45.86, -84.5]],
+            [[45.92, -83.9], [45.98, -83.9], [46.05, -83.95], [46.1, -84.03], [46.18, -84.13], [46.28, -84.1], [46.38, -84.22], [46.46, -84.28], [46.503, -84.35], [46.5, -84.45], [46.46, -84.57], [46.5, -84.75]],
+            [[43.08, -82.4], [42.97, -82.42], [42.8, -82.48], [42.62, -82.51], [42.53, -82.68], [42.4, -82.8], [42.33, -83.03], [42.2, -83.13], [42.05, -83.15], [41.95, -83.1]],
+            [[42.83, -79.25], [42.95, -79.24], [43.15, -79.2], [43.28, -79.2]]
+        ];
+        function gridOf(d) {
+            const [w, s, e, n] = d.lakes, { w: W, h: H, bits } = d.grid, raw = atob(bits), cost = new Uint8Array(W * H), my = l => Math.log(Math.tan(Math.PI / 4 + l * Math.PI / 360)), top = my(n), low = my(s);
+            for (let i = 0; i < W * H; i++) { const v = raw.charCodeAt(i >> 2) >> (i & 3) * 2 & 3; cost[i] = v === 2 ? 2 : v === 1 ? 7 : 0; }
+            const to = (lat, lon) => [(lon - w) / (e - w) * W - .5, (top - my(lat)) / (top - low) * H - .5], back = (x, y) => [w + (x + .5) / W * (e - w), (Math.atan(Math.exp(top - (y + .5) / H * (top - low))) * 2 - Math.PI / 2) * 180 / Math.PI];
+            LANES.forEach(l => l.slice(1).forEach((b, i) => { const p = to(...l[i]), q = to(...b), n2 = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 2) + 1; for (let k = 0; k <= n2; k++) { const c = Math.round(p[1] + (q[1] - p[1]) * k / n2) * W + Math.round(p[0] + (q[0] - p[0]) * k / n2); if (cost[c] !== 2) cost[c] = 3; } }));
+            return { W, H, cost, to, back };
+        }
+        function wet(g, lat, lon) {   // the closest water cell: ports and docks sit on land here
+            const [x, y] = g.to(lat, lon).map(Math.round); let best = -1, bd = 1e9;
+            for (let r = 0; r < 12 && best < 0; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= g.W || Y >= g.H || !g.cost[Y * g.W + X]) continue; const d = i * i + j * j; if (d < bd) { bd = d; best = Y * g.W + X; } }
+            return best;
+        }
+        function sail(g, from, to) {   // A* with a binary heap, then straightened where open water allows
+            const { W, H, cost } = g, a = wet(g, ...from), b = wet(g, ...to); if (a < 0 || b < 0) return null; if (a === b) return [from.slice().reverse(), to.slice().reverse()];
+            const G = new Float32Array(W * H).fill(1e9), came = new Int32Array(W * H).fill(-1), heap = [], bx = b % W, by = b / W | 0;
+            const push = (f, c) => { let i = heap.push([f, c]) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= f) break; heap[i] = heap[p]; i = p; } heap[i] = [f, c]; };
+            const pop = () => { const r = heap[0], l = heap.pop(), n = heap.length; if (n) { let i = 0; for (;;) { let k = 2 * i + 1; if (k >= n) break; if (k + 1 < n && heap[k + 1][0] < heap[k][0]) k++; if (heap[k][0] >= l[0]) break; heap[i] = heap[k]; i = k; } heap[i] = l; } return r; };
+            const h = c => 2 * Math.hypot(c % W - bx, (c / W | 0) - by); G[a] = 0; push(h(a), a);
+            while (heap.length) {
+                const [f, c] = pop(); if (c === b) break; if (f > G[c] + h(c) + .01) continue; const x = c % W, y = c / W | 0;
+                for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { if (!i && !j) continue; const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const d = Y * W + X, k = cost[d]; if (!k) continue; const v = G[c] + k * (i && j ? 1.4142 : 1); if (v < G[d] - .001) { G[d] = v; came[d] = c; push(v + h(d), d); } }
+            }
+            if (came[b] < 0) return null;
+            const cells = []; for (let c = b; c >= 0; c = came[c]) cells.unshift(c); const xy = cells.map(c => [c % W, c / W | 0]);
+            const clear = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 3); for (let k = 1; k < n; k++) if (cost[Math.round(p[1] + (q[1] - p[1]) * k / n) * W + Math.round(p[0] + (q[0] - p[0]) * k / n)] !== 2) return false; return true; };
+            let out = [xy[0]], i = 0; while (i < xy.length - 1) { let k = Math.min(xy.length - 1, i + 260); while (k > i + 1 && !clear(xy[i], xy[k])) k--; out.push(xy[k]); i = k; }
+            out = out.map(p => g.back(...p)); out[0] = from.slice().reverse(); out[out.length - 1] = to.slice().reverse(); return out;
+        }
+        function smoothLine(p) { for (let n = 0; n < 3; n++) { const q = [p[0]]; for (let i = 0; i < p.length - 1; i++) { const [a, b] = p[i], [c, d] = p[i + 1]; if (i) q.push([a * .75 + c * .25, b * .75 + d * .25]); if (i < p.length - 2) q.push([a * .25 + c * .75, b * .25 + d * .75]); } q.push(p[p.length - 1]); p = q; } return p; }
+        const portOf = mmsi => findPort((shipStaticData[mmsi] || {}).destination);
+        function goesThruBridge(ship) {
+            const port = portOf(ship.mmsi); if (!port) return false;
+            return findWaterWaypoints(getLakeRegion(ship.lat, ship.lon), getLakeRegion(port.lat, port.lon)).some(p => p[0] === BRIDGE_LAT && p[1] === BRIDGE_LON);
+        }
+        function routeFor(ship) {
+            const port = portOf(ship.mmsi), had = routes.get(ship.mmsi); if (!port) return null;
+            if (had && had.port === port && calculateDistance(had.lat, had.lon, ship.lat, ship.lon) < 3) return had.line;
+            const from = [ship.lat, ship.lon], to = [port.lat, port.lon], mid = [BRIDGE_LAT, BRIDGE_LON]; let l;
+            if (calculateDistance(...from, ...to) < 5) l = null;
+            else if (goesThruBridge(ship) && ship.distance > 2) { const a = sail(water, from, mid), b = sail(water, mid, to); l = a && b ? [...a, ...b.slice(1)] : null; }
+            else l = sail(water, from, to);
+            l = l && smoothLine(l); routes.set(ship.mmsi, { lat: ship.lat, lon: ship.lon, port, line: l }); return l;
+        }
+        async function drawRoutes() {
+            if (!ready) return;
+            const want = [...seen.values()].map(v => v.ship).filter(s => portOf(s.mmsi) && (s.mmsi === picked || closing(s) && goesThruBridge(s)));
+            if (want.length && !water) { try { water = water || gridOf(await (await fetch('/bed/water.json')).json()); } catch (e) { console.log('No route lines:', e.message); return; } }
+            const f = []; want.forEach(s => { const l = routeFor(s); if (!l) return; const v = seen.get(s.mmsi); if (!v) return; const [lat, lon] = shown(v, Date.now()); f.push(line([[lon, lat], ...l.slice(1)], { c: colour(s) === STILL ? SEA : colour(s), on: s.mmsi === picked })); });
+            map.getSource('routes').setData(all(f));
+        }
+
+        // ── The list ─────────────────────────────────────────────────────────
+        const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+        const setText = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+        const HULL_SVG = c => '<svg class="hull ' + c + '" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>';
+        const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], rows = new Map(), past = new Map(), fresh = new Map();
+        const heard = t => { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); return s < 60 ? s + ' sec ago' : Math.floor(s / 60) + ' min ago'; };
+        const miText = s => { const m = kmToMiles(s.distance); return m.toFixed(m < 10 ? 1 : 0) + ' mi'; };
+        const fmtDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Detroit', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+        function makeRow(mmsi) {
+            const box = el('div', 'ship'), b = el('button', 'row'), mark = el('span', 'mark'), mid = el('span'), far = el('span', 'far'); b.type = 'button'; b.setAttribute('aria-expanded', 'false');
+            const r = { box, b, mark, name: el('b'), sub: el('small'), mi: el('span'), eta: el('small'), more: null, look: '' };
+            mid.append(r.name, r.sub); far.append(r.mi, r.eta); b.append(mark, mid, far); box.append(b); b.onclick = () => pick(picked === mmsi ? null : mmsi); return r;
+        }
+        function fillRow(r, s) {
+            const st = shipStaticData[s.mmsi] || {}, k = side(s), look = k + Math.round(s.course / 5);
+            if (r.look !== look) { r.look = look; r.mark.innerHTML = k === 'still' ? '<i class="dot"></i>' : HULL_SVG(k); if (k !== 'still') r.mark.firstChild.style.transform = 'rotate(' + Math.round(s.course) + 'deg)'; }
+            const eta = closing(s) && (goesThruBridge(s) || s.distance < 65) ? calculateETA(s.distance, s.speed) : null, fresh_ = fresh.get(s.mmsi) > Date.now();
+            setText(r.name, s.name); setText(r.sub, (fresh_ ? 'Just appeared, ' : '') + (k === 'still' ? 'stopped' : (k === 'e' ? 'eastbound' : 'westbound') + ' at ' + s.speed.toFixed(1) + ' knots')); r.sub.className = fresh_ ? 'new' : '';
+            if (!fresh_ && r.sub.textContent) setText(r.sub, r.sub.textContent[0].toUpperCase() + r.sub.textContent.slice(1));
+            setText(r.mi, miText(s)); setText(r.eta, s.distance < 5 && moving(s) && !eta ? 'at the bridge' : eta ? 'about ' + eta : closing(s) ? 'to the bridge' : 'from the bridge'); r.eta.className = eta ? 'soon' : '';
+            const open = picked === s.mmsi; r.box.classList.toggle('open', open); r.b.setAttribute('aria-expanded', open);
+            if (!open) { if (r.more) { r.more.remove(); r.more = null; } return; }
+            if (!r.more) { r.more = el('div', 'more'); r.thru = el('p', 'thru', 'Her route goes through the Straits'); r.dl = el('dl'); r.past = el('div', 'past'); r.more.append(r.thru, r.dl, r.past); r.box.append(r.more); r.dd = {}; showPast(r, s.name); }
+            r.thru.hidden = !goesThruBridge(s);
+            const facts = { Going: st.destination ? 'to ' + st.destination : null, Type: s.type === 'Vessel' ? null : s.type, Size: st.length && st.width ? st.length + ' × ' + st.width + ' ft' : null, Heading: moving(s) ? POINTS[Math.round(s.course / 45) % 8] + ', ' + Math.round(s.course) + '°' : null, Distance: kmToMiles(s.distance).toFixed(1) + ' mi (' + s.distance.toFixed(1) + ' km) from the bridge', Heard: heard(s.lastUpdate) };
+            for (const f in facts) { let d = r.dd[f]; if (!facts[f]) { if (d) { d.previousSibling.remove(); d.remove(); delete r.dd[f]; } continue; } if (!d) { d = r.dd[f] = el('dd'); const after = Object.keys(facts).slice(Object.keys(facts).indexOf(f) + 1).map(x => r.dd[x]).find(Boolean); const t = el('dt', null, f); if (after) after.previousSibling.before(t, d); else r.dl.append(t, d); } setText(d, facts[f]); }
+        }
+        // Her history from the pass log: the newest picture and how often she has come by
+        async function showPast(r, name) {
+            if (!past.has(name)) past.set(name, fetch(`${HTTP_SERVER_URL}/api/passages?ship=${encodeURIComponent(name)}`).then(x => { if (!x.ok) throw new Error(x.status); return x.json(); }).catch(() => { past.delete(name); return null; }));
+            const d = await past.get(name); if (!r.more || !d) return; const list = d.passes || [], pic = list.find(p => p.photo), p = el('p');
+            if (!list.length) { p.textContent = 'No bridge pass on record for her yet.'; r.past.replaceChildren(p); return; }
+            r.past.replaceChildren();
+            if (pic) { const i = el('img'); i.src = HTTP_SERVER_URL + pic.photo; i.alt = name + ' passing the Mackinac Bridge, ' + fmtDay.format(pic.at); i.onerror = () => i.remove(); r.past.append(i); }
+            const a = el('a', null, list.length === 1 ? 'See that pass' : 'See all ' + list.length + (list.length >= 500 ? '+' : '') + ' passes'); a.href = '/passages?ship=' + encodeURIComponent(name);
+            p.append('Last passed the bridge ' + fmtDay.format(list[0].at) + '. ', a); r.past.append(p);
+        }
+        function renderList() {
+            const ships = Object.values(allShipsData).filter(s => seen.has(s.mmsi)).sort((a, b) => a.distance - b.distance), list = $('shipList');
+            setText($('panelCount'), ships.length ? ships.length + (ships.length === 1 ? ' ship' : ' ships') : '');
+            if (!ships.length) { if (!list.querySelector('.quiet')) list.replaceChildren(el('p', 'quiet')); setText(list.querySelector('.quiet'), ws && ws.readyState === 1 ? 'No ships in range right now. They appear here as soon as the antenna hears them.' : 'Listening for ships.'); rows.clear(); return; }
+            const groups = [['Heading toward the bridge', ships.filter(closing)], ['Heading away', ships.filter(s => moving(s) && !closing(s))], ['Stopped', ships.filter(s => !moving(s))]].filter(g => g[1].length);
+            const order = groups.map(g => g[0] + ':' + g[1].map(s => s.mmsi)).join('|');
+            ships.forEach(s => { if (!rows.has(s.mmsi)) rows.set(s.mmsi, makeRow(s.mmsi)); fillRow(rows.get(s.mmsi), s); });
+            if (list.dataset.order !== order || !list.querySelector('.group')) {
+                const focus = document.activeElement; list.dataset.order = order;
+                list.replaceChildren(...groups.map(([title, g]) => { const d = el('div', 'group'); d.append(el('h2', null, title), ...g.map(s => rows.get(s.mmsi).box)); return d; }));
+                if (focus && focus !== document.activeElement && list.contains(focus)) focus.focus({ preventScroll: true });
+            }
+            rows.forEach((r, m) => { if (!allShipsData[m]) rows.delete(m); });
+        }
+        function flagNew(mmsi) { fresh.set(mmsi, Date.now() + 15000); }
+
+        function pick(mmsi, fromMap) {
+            if (mmsi != null && !seen.has(mmsi)) mmsi = null;
+            const had = picked; picked = mmsi; if (had === null && mmsi === null) return;
+            if (mmsi !== null && $('shipsPanel').classList.contains('collapsed')) togglePanel(true);
+            renderList(); drawShips(); drawRoutes(); if (!map) return;
+            if (mmsi === null) { raiseHills(false); map.easeTo({ pitch: 0, duration: calm.matches ? 0 : 500 }); return; }
+            if (fromMap) rows.get(mmsi).box.scrollIntoView({ block: 'nearest' });
+            const s = seen.get(mmsi), [lat, lon] = shown(s, Date.now()); unpress();
+            raiseHills(true);
+            map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), moving(s.ship) ? 14.5 : 13), pitch: 56, padding: room(), duration: calm.matches ? 0 : 2200, curve: 1.3, essential: true });
+        }
+
+        function togglePanel(open) {
+            const p = $('shipsPanel'); if (typeof open !== 'boolean') open = p.classList.contains('collapsed');
+            p.classList.toggle('collapsed', !open); $('panelToggle').setAttribute('aria-expanded', open);
+        }
+        // On phones the key moves into the sheet, and the sheet starts closed
+        function applyPhoneLayout() {
+            const phone = phoneLayout.matches; if (phone) $('panelBody').insertBefore($('legend'), $('panelBody').lastElementChild); else document.querySelector('.map-tools').after($('legend')); togglePanel(!phone);
+            if (phone) { const nav = document.querySelector('.site-nav'), here = nav.querySelector('[aria-current]'); nav.scrollLeft = here.offsetLeft - (nav.clientWidth - here.offsetWidth) / 2; }
+        }
+
+        // The newest pass, so the page has something to show when the water is empty
+        async function loadLastPass() {
+            try {
+                const p = (await (await fetch(`${HTTP_SERVER_URL}/api/passages`)).json()).passes[0], a = $('lastPass'); if (!p) return;
+                const t = el('span', null, 'Last to pass'); t.append(el('b', null, p.name), (p.direction === 'eastbound' ? 'Eastbound, ' : 'Westbound, ') + fmtDay.format(p.at));
+                a.href = '/passages?ship=' + encodeURIComponent(p.name); a.replaceChildren(t); a.classList.toggle('nopic', !p.photo); a.hidden = false;
+                if (p.photo) { const i = el('img'); i.src = HTTP_SERVER_URL + p.photo; i.alt = ''; i.onerror = () => { i.remove(); a.classList.add('nopic'); }; a.prepend(i); }
+            } catch (e) { /* the list works without it */ }
+        }
+        function incrementAISCounter() { $('aisCount').textContent = ++aisMessageCount; }
+        function checkIfPassedBridge(ship) { return ship.distance < 0.8; }   // about half a mile from the middle of the bridge
 
         function updateConnectionStatus(status, connected) {
             const statusEl = document.getElementById('connectionStatus');
@@ -1254,9 +696,8 @@
             ws.onopen = function() {
                 console.log('✓ Connected to proxy server');
                 reconnectAttempts = 0;
-                updateConnectionStatus('Connected • Waiting for data', true);
-                document.getElementById('shipList').innerHTML =
-                    '<div class="loading">Scanning for vessels...</div>';
+                updateConnectionStatus('Connected, Waiting for data', true);
+                renderList();
             };
 
             ws.onmessage = function(event) {
@@ -1264,7 +705,7 @@
                     const message = JSON.parse(event.data);
                     if (message.type === 'status') {
                         console.log('Status:', message.message);
-                        if (message.connected) updateConnectionStatus('Connected • Live Updates', true);
+                        if (message.connected) updateConnectionStatus('Connected, Live Updates', true);
                     } else if (message.type === 'ship_data') {
                         processShipData(message.data);
                     }
@@ -1284,7 +725,7 @@
                 // Exponential backoff: 2s → 4s → 8s → … capped at 30s — retries forever
                 const delay = Math.min(2000 * Math.pow(2, reconnectAttempts - 1), 30000);
                 const delaySec = Math.round(delay / 1000);
-                updateConnectionStatus(`Reconnecting in ${delaySec}s… <button onclick="manualRetry()" style="margin-left:8px;padding:2px 8px;background:rgba(79,195,247,0.2);border:1px solid #4fc3f7;color:#4fc3f7;border-radius:4px;cursor:pointer;font-size:10px;">Retry Now</button>`, false);
+                updateConnectionStatus(`Reconnecting in ${delaySec}s… <button type="button" onclick="manualRetry()">Retry Now</button>`, false);
                 console.log('Reconnecting in ' + delaySec + ' seconds...');
                 reconnectTimer = setTimeout(connectToProxy, delay);
             };
@@ -1333,10 +774,8 @@
                 console.log('📋 Static data for', mmsi, '- Destination:', shipStaticData[mmsi].destination,
                            'Size:', lengthM, 'x', widthM, 'meters =', lengthFt, 'x', widthFt, 'ft');
                 
-                // Refresh route line now that we have destination
-                if (allShipsData[mmsi]) updateRouteLine(allShipsData[mmsi]);
-                updateDisplay();
-                updateShipsList();
+                routes.delete(+mmsi);   // the destination may have changed
+                renderList(); drawShips(); drawRoutes();
                 return;
             }
             
@@ -1360,12 +799,11 @@
                 ship.direction = getDirection(ship.lat, ship.lon, ship.course);
 
                 if (!savedAt) incrementAISCounter();
-                updateMapMarker(ship);
-                updateRouteLine(ship);
+                placeShip(ship);
 
                 // Track ALL ships in the full bounding box for the list panel
                 allShipsData[ship.mmsi] = ship;
-                updateShipsList();
+                renderList(); drawShips(); drawRoutes();
 
                 if (ship.distance > SEARCH_RADIUS_KM) return;
                 // A saved report 10+ minutes old stays on the map, but would count as "went stale" in the near-bridge box
@@ -1381,7 +819,7 @@
                     // Trigger alert if approaching and not seen before
                     if (!savedAt && ship.direction === 'Approaching' && !knownShipMMSIs.has(ship.mmsi)) {
                         console.log('🔔 Alert: New approaching ship -', ship.name);
-                        triggerAlert();
+                        flagNew(ship.mmsi);
                     }
                     
                     knownShipMMSIs.add(ship.mmsi);
@@ -1391,187 +829,8 @@
                 shipData = shipData.filter(s => now - s.lastUpdate < 600000);
                 
                 lastUpdateTime = now;
-                updateDisplay();
                 updateTimestamp();
             }
-        }
-
-        function updateDisplay() {
-            const shipList = document.getElementById('shipList');
-            
-            if (shipData.length === 0) {
-                shipList.innerHTML = '<div class="no-ships">No vessels detected in area<br><small>(Scanning ' + Math.round(kmToMiles(SEARCH_RADIUS_KM)) + '-mile radius)</small></div>';
-                return;
-            }
-            
-            // Select max 2 ships to display based on priority
-            const displayShips = selectShipsToDisplay(shipData);
-            
-            // Get current ship MMSIs in display
-            const currentShipElements = Array.from(shipList.querySelectorAll('.ship-item'));
-            const currentMMSIs = currentShipElements.map(el => el.dataset.mmsi);
-            const newMMSIs = displayShips.map(s => s.mmsi.toString());
-            
-            // Check if ship list changed (different ships or different order)
-            const shipsChanged = JSON.stringify(currentMMSIs) !== JSON.stringify(newMMSIs);
-            
-            if (shipsChanged) {
-                // Ships changed - rebuild HTML
-                let html = '';
-                displayShips.forEach(ship => {
-                    html += buildShipHTML(ship);
-                });
-                shipList.innerHTML = html;
-            } else {
-                // Same ships - just update values without rebuilding
-                displayShips.forEach((ship, index) => {
-                    updateShipValues(currentShipElements[index], ship);
-                });
-            }
-            
-            // Update recent ships section
-            updateRecentShips();
-        }
-
-        function buildShipHTML(ship) {
-            const distanceMiles = kmToMiles(ship.distance).toFixed(1);
-            const speedKnots = ship.speed.toFixed(1);
-            
-            let distanceClass = 'distance-far';
-            if (ship.distance < 5) distanceClass = 'distance-close';
-            else if (ship.distance < 10) distanceClass = 'distance-medium';
-            
-            const directionClass = ship.direction === 'Approaching' ? 'approaching' : 'departing';
-            
-            // Calculate ETA for approaching ships
-            let etaHtml = '';
-            if (ship.direction === 'Approaching' && ship.speed > 1) {
-                const eta = calculateETA(ship.distance, ship.speed);
-                if (eta) {
-                    etaHtml = `
-                        <div class="ship-detail-row">
-                            <span class="detail-label">ETA to bridge:</span>
-                            <span class="detail-value eta-highlight" data-eta>${eta}</span>
-                        </div>
-                    `;
-                }
-            }
-            
-            // Get destination from static data if available
-            let destinationHtml = '';
-            let dimensionsText = '';
-            const staticInfo = shipStaticData[ship.mmsi];
-            
-            if (staticInfo) {
-                if (staticInfo.destination) {
-                    destinationHtml = `
-                        <div class="ship-detail-row">
-                            <span class="detail-label">Destination:</span>
-                            <span class="detail-value destination-text">${staticInfo.destination}</span>
-                        </div>
-                    `;
-                }
-                
-                if (staticInfo.length && staticInfo.width) {
-                    dimensionsText = `<span class="ship-dimensions">${staticInfo.length} × ${staticInfo.width} ft</span>`;
-                }
-            }
-            
-            return `
-                <div class="ship-item" data-mmsi="${ship.mmsi}">
-                    <div class="ship-name">
-                        <span>${ship.name}</span>
-                        ${dimensionsText}
-                    </div>
-                    <div class="ship-type">${ship.type}</div>
-                    <div class="ship-details">
-                        <div class="ship-detail-row">
-                            <span class="detail-label">Distance:</span>
-                            <span class="detail-value ${distanceClass}" data-distance>${distanceMiles} mi</span>
-                        </div>
-                        <div class="ship-detail-row">
-                            <span class="detail-label">Direction:</span>
-                            <span class="detail-value ${directionClass}">${ship.direction === 'Approaching' ? 'Approaching' : 'Moving Away'}</span>
-                        </div>
-                        ${etaHtml}
-                        ${destinationHtml}
-                        <div class="ship-detail-row">
-                            <span class="detail-label">Speed:</span>
-                            <span class="detail-value" data-speed>${speedKnots} knots</span>
-                        </div>
-                        <div class="ship-detail-row">
-                            <span class="detail-label">Heading:</span>
-                            <span class="detail-value" data-heading>${Math.round(ship.course)}°</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }
-
-        function updateShipValues(shipElement, ship) {
-            if (!shipElement) return;
-            
-            const distanceMiles = kmToMiles(ship.distance).toFixed(1);
-            const speedKnots = ship.speed.toFixed(1);
-            
-            // Update distance
-            const distanceEl = shipElement.querySelector('[data-distance]');
-            if (distanceEl) {
-                distanceEl.textContent = distanceMiles + ' mi';
-                
-                // Update distance color class
-                distanceEl.classList.remove('distance-close', 'distance-medium', 'distance-far');
-                if (ship.distance < 5) distanceEl.classList.add('distance-close');
-                else if (ship.distance < 10) distanceEl.classList.add('distance-medium');
-                else distanceEl.classList.add('distance-far');
-            }
-            
-            // Update ETA if exists
-            if (ship.direction === 'Approaching' && ship.speed > 1) {
-                const etaEl = shipElement.querySelector('[data-eta]');
-                if (etaEl) {
-                    const eta = calculateETA(ship.distance, ship.speed);
-                    if (eta) etaEl.textContent = eta;
-                }
-            }
-            
-            // Update speed
-            const speedEl = shipElement.querySelector('[data-speed]');
-            if (speedEl) speedEl.textContent = speedKnots + ' knots';
-            
-            // Update heading
-            const headingEl = shipElement.querySelector('[data-heading]');
-            if (headingEl) headingEl.textContent = Math.round(ship.course) + '°';
-        }
-
-        function updateRecentShips() {
-            const recentSection = document.getElementById('recentShipsSection');
-            const recentList = document.getElementById('recentList');
-            
-            if (recentShips.length === 0) {
-                recentSection.style.display = 'none';
-                return;
-            }
-            
-            recentSection.style.display = 'block';
-            
-            let html = '';
-            recentShips.slice(0, MAX_RECENT_SHIPS).forEach(ship => {
-                const timeAgo = formatTimeAgo(ship.leftTime);
-                const direction = ship.direction === 'Approaching' ? 'approached Mackinac Bridge' : 'passed Mackinac Bridge';
-                
-                html += `
-                    <div class="recent-ship">
-                        <div class="recent-ship-name">${ship.name}</div>
-                        <div class="recent-ship-info">
-                            <span>${direction}</span>
-                            <span>${timeAgo}</span>
-                        </div>
-                    </div>
-                `;
-            });
-            
-            recentList.innerHTML = html;
         }
 
         setInterval(() => {
@@ -1601,7 +860,7 @@
                     console.log('📤 Ship moved to recent:', ship.name, passed ? '(passed bridge)' : '(left area)');
 
                     // Notify server to mark ship as passed in database
-                    if (passed && !TEST_MODE) {
+                    if (passed) {
                         fetch(`${HTTP_SERVER_URL}/api/ships/${ship.mmsi}/passed`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
@@ -1614,28 +873,17 @@
             // Keep only last 10 recent ships in memory
             recentShips = recentShips.slice(0, 10);
 
-            // Remove ships from active tracking, map, and route lines
-            shipsToMove.forEach(s => { removeMapMarker(s.mmsi); removeRouteLine(s.mmsi); });
+            // A ship under the bridge stays on the map: only the watch list lets go of it
             shipData = shipData.filter(s => !checkIfPassedBridge(s) && now - s.lastUpdate < 600000);
 
             // Remove stale ships from full list (no update in 15 minutes)
             Object.keys(allShipsData).forEach(mmsi => {
                 if (now - allShipsData[mmsi].lastUpdate > 900000) {
                     delete allShipsData[mmsi];
-                    removeMapMarker(parseInt(mmsi));
-                    removeRouteLine(parseInt(mmsi));
+                    forgetShip(+mmsi);
                 }
             });
-            updateShipsList();
-            
-            if (shipsToMove.length > 0) {
-                updateDisplay();
-            }
-            
-            // Update time ago display every minute
-            if (recentShips.length > 0) {
-                updateRecentShips();
-            }
+            renderList(); drawShips(); drawRoutes();
             
             // Update timestamp
             updateTimestamp();
@@ -1644,23 +892,24 @@
         // Update timestamp every 5 seconds for more accuracy
         setInterval(updateTimestamp, 5000);
 
-        // Refresh ship list every 5 seconds so "X sec ago" column ticks live
-        setInterval(updateShipsList, 5000);
+        // Keep "heard X sec ago" and arrival times ticking
+        setInterval(renderList, 5000);
 
-        initMap();
+        $('panelToggle').onclick = () => togglePanel();
+        $('zoomIn').onclick = () => map && map.zoomIn(); $('zoomOut').onclick = () => map && map.zoomOut();
+        $('viewStraits').onclick = resetMapView; $('viewTown').onclick = () => { pick(null); showArea('town'); }; $('viewLakes').onclick = () => { pick(null); showArea('lakes'); };
+        addEventListener('keydown', e => { if (e.key === 'Escape' && picked !== null) { const r = rows.get(picked); pick(null); if (r) r.b.focus({ preventScroll: true }); } });
+        phoneLayout.addEventListener('change', () => { applyPhoneLayout(); showArea('straits', true); });
+
         applyPhoneLayout();
-        console.log('🚢 Starting Mackinac Bridge Ship Tracker (Proxy Mode)');
-        console.log('📍 Bridge Location:', BRIDGE_LAT.toFixed(4) + '°N,', BRIDGE_LON.toFixed(4) + '°W');
-        console.log('📡 Search Radius:', SEARCH_RADIUS_KM, 'km (~' + kmToMiles(SEARCH_RADIUS_KM).toFixed(1) + ' miles)');
-        console.log('🔌 Proxy Server:', PROXY_SERVER_URL);
-        
-        if (TEST_MODE) {
-            console.log('⚠️ TEST MODE ENABLED');
-            generateTestData();
-        } else {
-            loadSavedShips();
-            connectToProxy();
-        }
+        initMap();
+        loadSavedShips();
+        connectToProxy();
+        loadLastPass(); setInterval(loadLastPass, 120000);
+        loadFreighterCam(); setInterval(loadFreighterCam, 120000);
+        $('camX').onclick = () => { showFreighterCam(false, true); $('camOpen').focus(); }; $('camOpen').onclick = () => { showFreighterCam(true, true); $('camX').focus(); };
+        $('cam').addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') tuckCam(false); }); $('camCtl').addEventListener('click', () => tuckCam(false)); $('camMenu').onclick = () => { tuckCam(false); $('camX').focus({ preventScroll: true }); };
+        $('camBig').onclick = () => { const b = $('cam').classList.toggle('big'); $('camBig').textContent = b ? 'Smaller' : 'Larger'; $('camBig').setAttribute('aria-pressed', b); };
     </script>
 <script src="/site.js" defer></script>
 </body>

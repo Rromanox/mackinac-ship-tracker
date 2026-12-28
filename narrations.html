@@ -4,13 +4,13 @@
   Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
   Proprietary and confidential -- see LICENSE.
 -->
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Narration Log & Cost — Mackinac Tracker</title>
 <style>
-  :root { --bg:#0f1622; --card:#18202e; --line:#26303f; --text:#e8eef6; --muted:#8aa0b8; --accent:#4ea3ff; --green:#3fbf79; }
+  :root { --bg:#0f1622; --card:#18202e; --line:#2a4562; --text:#e8eef6; --muted:#a9bccd; --accent:#7cc9ea; --green:#4bcb97; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); padding:24px; }
   h1 { font-size:1.5rem; margin:0 0 4px; }
@@ -34,27 +34,34 @@
   td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .name { font-weight:600; }
   .badge { font-size:.68rem; padding:1px 6px; border-radius:5px; background:rgba(255,255,255,.09); color:var(--muted); margin-left:6px; }
-  .badge.llm { background:rgba(78,163,255,.16); color:var(--accent); }
+  .badge.llm { background:rgba(124,201,234,.16); color:var(--accent); }
   .empty { color:var(--muted); font-style:italic; padding:18px 14px; }
-  .script { color:#cdd6e0; font-size:.9rem; line-height:1.5; padding:2px 12px 12px; max-width:900px; }
+  .script { color:#dfe8f0; font-size:.9rem; line-height:1.5; padding:2px 12px 12px; max-width:900px; }
   tr.scriptrow, tr.scriptrow:nth-child(odd) { background:transparent; }
   .note { color:var(--muted); font-size:.78rem; margin-top:14px; max-width:760px; line-height:1.5; }
   .controls { display:flex; gap:8px; align-items:center; margin:0 0 20px; flex-wrap:wrap; }
   .pill { font-size:.8rem; font-weight:800; padding:5px 12px; border-radius:20px; letter-spacing:.3px; }
-  .pill.on  { background:rgba(63,191,121,.16); color:var(--green); }
-  .pill.off { background:rgba(255,184,78,.18); color:#ffb84e; }
+  .pill.on  { background:rgba(75,203,151,.16); color:var(--green); }
+  .pill.off { background:rgba(242,191,78,.18); color:#f2bf4e; }
   .pill.dis { background:rgba(138,160,182,.15); color:var(--muted); }
   .ctl { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 13px; font-weight:600; cursor:pointer; font-size:.84rem; }
   .ctl:hover { border-color:var(--accent); }
-  .ctl.resume { border-color:rgba(63,191,121,.5); color:var(--green); }
+  .ctl.resume { border-color:rgba(75,203,151,.5); color:var(--green); }
   .ctlnote { color:var(--muted); font-size:.8rem; }
 </style>
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/owner.css">
 </head>
 <body>
-  <h1>🎙️ Narration log & cost</h1>
+<header class="top-bar"><a class="brand" href="/menu"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Owner pages"><a href="/menu">Control panel</a><a href="/tracker">PTZ tracker</a><a href="/ptz-log">Camera</a><a href="/range-log">Antenna</a><a href="/bridge-conditions">Bridge</a><a href="/narrations" aria-current="page">Narration</a><a href="/macki">Macki</a><a href="/missing-facts">Missing facts</a><a href="/passages">Public site</a></nav></header>
+  <h1>Narration log & cost</h1>
   <p class="sub">Every vessel the AI voice narrated as it crossed the bridge, and what it cost. Newest first.</p>
   <div class="bar">
-    <button id="refresh">&#8635; Refresh</button>
+    <button id="refresh">Refresh</button>
     <span class="count" id="count">loading…</span>
   </div>
   <div class="controls">
@@ -89,7 +96,7 @@ function render(d){
   var t=d.totals||{};
   function fill(pfx, o){
     document.getElementById(pfx+'Usd').innerHTML = usd(o.usd);
-    document.getElementById(pfx+'Det').textContent = o.count + ' narration' + (o.count===1?'':'s') + '  ·  ' + o.chars.toLocaleString() + ' chars';
+    document.getElementById(pfx+'Det').textContent = o.count + ' narration' + (o.count===1?'':'s') + ',  ' + o.chars.toLocaleString() + ' chars';
   }
   fill('t', t.today||{usd:0,count:0,chars:0});
   fill('m', t.month||{usd:0,count:0,chars:0});
@@ -133,7 +140,7 @@ function renderState(s){
   if (!s || !s.on){ pill.className = 'pill dis'; pill.textContent = 'Narration unavailable'; return; }
   if (s.paused){
     pill.className = 'pill off';
-    pill.textContent = 'PAUSED' + (s.secondsLeft ? '  ·  ' + Math.ceil(s.secondsLeft/60) + ' min left' : '');
+    pill.textContent = 'PAUSED' + (s.secondsLeft ? ',  ' + Math.ceil(s.secondsLeft/60) + ' min left' : '');
   } else {
     pill.className = 'pill on';
     pill.textContent = 'Narration ON';
