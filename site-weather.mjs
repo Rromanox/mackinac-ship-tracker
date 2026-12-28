@@ -7,6 +7,7 @@ async function station(id) {
   if (!r.ok) throw new Error(r.status); return (await r.json()).properties;
 }
 export function blend(current, reports, now = Date.now()) {
+  if (current.wind_direction_10m == null) current = { ...current, wind_direction_10m: reports.filter(o => o && now - Date.parse(o.timestamp) < 100 * 60e3 && o.windSpeed?.value > 0).map(o => o.windDirection?.value).find(Number.isFinite) ?? 0 };   // no direction given: the nearest airport's
   const fresh = reports.filter(o => o && now - Date.parse(o.timestamp) < 100 * 60e3), sky = fresh.map(o => Math.max(...(o.cloudLayers || []).map(l => COVER[l.amount] ?? -1), -1)).filter(v => v >= 0);
   if (!sky.length) return current;
   // One station can sit under its own cloud: the middle of the nearest three

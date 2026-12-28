@@ -8,18 +8,41 @@ import { AXIS, KN, LPR, MI, U, clamp, lerp, smooth, toWorld } from './util.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), TZ = 'America/Detroit', esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const phone = matchMedia('(max-width: 768px)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TIERS = { high: { dpr: 1.75, refl: 1280, ms: 4 }, balanced: { dpr: 1.25, refl: 896, ms: 4 }, fast: { dpr: 1, refl: 512, ms: 0 } };
-let tier = Q.get('quality') in TIERS ? Q.get('quality') : phone ? 'balanced' : 'high';
+const TIERS = { high: { dpr: 1.75, refl: 1280, ms: 4 }, balanced: { dpr: 1.25, refl: 896, ms: 4 }, fast: { dpr: 1, refl: 512, ms: 0 }, pocket: { dpr: 1.5, refl: 512, ms: 2 } };
+// Phones and tablets get smaller pictures and shadows: Safari on an iPhone stops giving out 3D once a page has used too much memory
+const small = phone || (navigator.maxTouchPoints > 1 && /Mac|iP(hone|ad|od)|Android|Linux arm/.test(navigator.platform + navigator.userAgent)), store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
+let tier = Q.get('quality') in TIERS ? Q.get('quality') : store('light3d') ? 'fast' : small ? 'pocket' : 'high';
 const at = (u, v, y) => new THREE.Vector3(u * Math.sin(AXIS) + v * Math.cos(AXIS), y, -(u * Math.cos(AXIS) - v * Math.sin(AXIS)));   // along the bridge, across it, up
 
 // ── Renderer ──
-const canvas = $('#scene'); let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); }
-catch (e) { $('#load').classList.add('bad'); $('#load p').innerHTML = 'This browser has 3D graphics turned off. The <a href="/map" style="color:#4ea3ff">live map</a> works without it.'; throw e; }
+let canvas = $('#scene'), renderer;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+function sorry(why) {   // plain words, a way on, and the reason in small print
+  const b = $('#load'); b.classList.remove('gone'); b.classList.add('bad');
+  b.querySelector('p').innerHTML = `The 3D view couldn’t start on this ${small ? 'phone' : 'browser'}. ${small ? 'Close the browser completely, open it again and try once more.' : 'Try again, or restart the browser.'}<br><button id="again">Try again</button> <a href="/passages">Watch the live camera</a><small>Reason: ${esc(why)}</small>`;
+  $('#again').onclick = () => location.reload();
+}
+// Safari can refuse a graphics context, or hand over a dead one, for a moment: ask again on a fresh canvas, more modestly each time
+async function openGraphics() {
+  const base = { alpha: true, depth: false, stencil: false, antialias: false, premultipliedAlpha: true }, asks = [{ ...base, powerPreference: 'high-performance' }, base, base, undefined]; let why = 'no graphics context';
+  for (let i = 0; i < asks.length; i++) {
+    if (i) { await pause([0, 300, 1200, 2500][i]); const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; }
+    const note = e => { if (e.statusMessage) why = e.statusMessage; }; canvas.addEventListener('webglcontextcreationerror', note);
+    try { const gl = canvas.getContext('webgl2', asks[i]); if (gl && !gl.isContextLost()) return new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, stencil: false, depth: false }); if (gl) why = 'the graphics context was already lost'; } catch (e) { why = e.message; }
+  }
+  sorry(why); throw new Error('3D could not start: ' + why);
+}
+renderer = await openGraphics();
+// If the graphics are taken away later (low memory, or a long time in the background), start over once in the lightest setting
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); renderer.setAnimationLoop(null); const again = () => { const last = +store('lost3d') || 0; store('lost3d', Date.now()); if (Date.now() - last < 60000) return sorry('the graphics were taken away by the browser'); store('light3d', 1); location.reload(); };
+  if (document.hidden) document.addEventListener('visibilitychange', () => document.hidden || again(), { once: true }); else setTimeout(again, 400);
+});
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 2, 9e4); camera.layers.enable(1);
 const controls = new OrbitControls(camera, canvas); Object.assign(controls, { enableDamping: true, dampingFactor: .07, maxPolarAngle: 1.555, minDistance: 40, maxDistance: 26000, zoomSpeed: .8, rotateSpeed: .55 });
-const env = new Environment(renderer, scene, camera), composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: TIERS[tier].ms });
+const env = new Environment(renderer, scene, camera); if (small) env.sun.shadow.mapSize.set(2048, 2048);
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: TIERS[tier].ms });
 composer.addPass(new RenderPass(scene, camera)); composer.addPass(new EffectPass(camera, env.aerial, env.fog));
 class Floor extends Effect { constructor() { super('Floor', 'void mainImage(const in vec4 c, const in vec2 uv, out vec4 o){ o = vec4(max(c.rgb, 0.), c.a); }'); } }   // contrast can push black below zero, which would turn white when encoded
 const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX }), bloom = new BloomEffect({ mipmapBlur: true, intensity: .7, luminanceThreshold: 1, luminanceSmoothing: .3, radius: .72 }); composer.addPass(new EffectPass(camera, bloom, tone, new BrightnessContrastEffect({ contrast: .13, brightness: .0 }), new Floor(), new HueSaturationEffect({ saturation: .2 }), new Floor(), new VignetteEffect({ darkness: .32, offset: .28 }), new DitheringEffect()));
@@ -177,13 +200,13 @@ function tick(dt) { U.uTime.value += dt; const now = Date.now(); if (state.mode 
   const say = t => $('#load p').textContent = t;
   try {
     size(); if (!renderer.capabilities.isWebGL2) throw new Error('This browser cannot show 3D (WebGL 2 is off).'); say('Loading the Straits'); land = new Land();
-    const [, , fx, wx, ps] = await Promise.all([land.load({ fast: tier === 'fast' || phone }), env.load(), fetch('/api/vessel-facts').then(r => r.json()).catch(() => null), fetch('/api/weather').then(r => r.json()).catch(() => null), fetch('/api/passages').then(r => r.json()).catch(() => null)]);
+    const [, , fx, wx, ps] = await Promise.all([land.load({ fast: tier === 'fast' || small, small }), env.load(), fetch('/api/vessel-facts').then(r => r.json()).catch(() => null), fetch('/api/weather').then(r => r.json()).catch(() => null), fetch('/api/passages').then(r => r.json()).catch(() => null)]);
     (fx?.vessels || []).forEach(v => facts.set(key(v.name), v)); state.liveWx = wx?.current || null; passes = readPasses(ps); await loadTracks(); say('Building the bridge'); await new Promise(r => setTimeout(r));
-    land.group.children.forEach((o, i) => { if (i === 3) o.traverse(x => x.layers.set(1)); }); scene.add(land.group); bridge = buildBridge(); scene.add(bridge); water = new Water(land, { size: TIERS[tier].refl, taps: phone ? 5 : 8 }); scene.add(water.mesh); lane(); makePins(); await poll();
+    land.group.children.forEach((o, i) => { if (i === 3) o.traverse(x => x.layers.set(1)); }); scene.add(land.group); bridge = buildBridge(); scene.add(bridge); water = new Water(land, { size: TIERS[tier].refl, taps: small ? 5 : 8 }); scene.add(water.mesh); lane(); makePins(); await poll();
     if (Q.get('wx') in WX) $('#wx').value = state.wx = Q.get('wx'); if (Q.has('t')) state.sky = +Q.get('t'); weather(true); camera.position.copy(VIEWS.bridge.p()); controls.target.copy(VIEWS.bridge.t());
     if (Q.has('replay')) { tab = 'replay'; const i = Math.max(0, passes.findIndex(p => key(p.name) === key(Q.get('replay')))); await startReplay(passes[i], i); if (Q.has('at')) state.replay.t = clamp(state.replay.zero + Q.get('at') * 1000, state.replay.from, state.replay.to); if (Q.has('hold')) state.replay.play = false; if (Q.get('view') in VIEWS) view(Q.get('view')); } else view(Q.get('view') in VIEWS ? Q.get('view') : 'bridge');
     const cur = $('.site-nav [aria-current]'); if (cur) cur.parentElement.scrollLeft = cur.offsetLeft;
     list(); ui(); tick(0); tick(.016); ready = true; $('#load').classList.add('gone'); loadCams().then(() => { let want = 'on'; try { want = localStorage.getItem('cam3d') || (phone || innerHeight < 520 ? 'off' : 'on'); } catch { } if (want === 'on') showCam(true, false); }); setInterval(loadCams, 120000); setInterval(poll, 5000); setInterval(async () => { await loadTracks(); try { const r = await fetch('/api/passages'); if (r.ok) passes = readPasses(await r.json()); } catch { } if (tab === 'replay') { const el = $('#list'), y = el.scrollTop; list(); el.scrollTop = y; } }, 60000); setInterval(async () => { try { state.liveWx = (await (await fetch('/api/weather')).json()).current; weather(); } catch { } }, 600000);
     window.__app = { tone, bloom, renderer, scene, camera, controls, env, water, land, state, ships, tick, view, setTier, startReplay, passes, followShip, shipBridge, get tier() { return tier; }, THREE }; prev = performance.now(); renderer.setAnimationLoop(frame); window.__ready = true;
-  } catch (e) { console.error(e); $('#load').classList.add('bad'); say(e.message || 'The 3D view could not start.'); }
+  } catch (e) { console.error(e); sorry(e.message || 'unknown'); }
 })();

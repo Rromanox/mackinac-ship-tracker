@@ -8,7 +8,7 @@ const photo = f => new Promise((ok, no) => new THREE.TextureLoader().load('/geo/
 
 export class Land {
   async load(q) {
-    const [meta, fb, nb, fp, np, bl, lm, tb] = await Promise.all([json('meta.json'), bin('far.bin'), bin('near.bin'), photo('far.jpg'), photo('near.jpg'), json('buildings.json'), json('lamps.json'), bin('trees.bin')]);
+    const [meta, fb, nb, fp, np, bl, lm, tb] = await Promise.all([json('meta.json'), bin('far.bin'), bin('near.bin'), photo(q.small ? 'far-m.jpg' : 'far.jpg'), photo(q.small ? 'near-m.jpg' : 'near.jpg'), json('buildings.json'), json('lamps.json'), bin('trees.bin')]);
     setScale(meta); this.meta = meta; const F = meta.far, N = meta.near; this.near = new Int16Array(nb); this.far = new Int16Array(fb);
     const tex = (a, w, h) => { const d = new Uint16Array(w * h); for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) d[r * w + c] = THREE.DataUtils.toHalfFloat(a[r * w + c] / 50); const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     this.nearTex = tex(this.near, N.w, N.h); this.farTex = tex(this.far, F.w, F.h); const bx = b => new THREE.Vector4(b.x0, -b.n1, b.x1 - b.x0, b.n1 - b.n0); this.nearBox = bx(N); this.farBox = bx(F);

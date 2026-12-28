@@ -184,7 +184,8 @@ const SITE = path.join(__dirname, 'site');
 ['site.css', 'owner.css', 'straits.js', 'flight.js', 'weather.js', 'livecam.js', 'bridge-map.js'].forEach(f =>
   app.get('/' + f, (req, res) => res.sendFile(path.join(SITE, f))));
 ['open', 'bed', 'brand'].forEach(d => app.use('/' + d, express.static(path.join(SITE, d), { maxAge: '7d', index: false })));
-app.get('/3d', (req, res) => res.sendFile(path.join(SITE, '3d', '3d.html')));
+// no-store: Safari then lets go of the page, and its graphics memory, as soon as the visitor leaves it
+app.get('/3d', (req, res) => res.sendFile(path.join(SITE, '3d', '3d.html'), { cacheControl: false, headers: { 'Cache-Control': 'no-store' } }));
 app.use('/assets', express.static(path.join(SITE, '3d', 'assets'), { maxAge: '365d', immutable: true, index: false }));   // names change with every build
 ['geo', 'sky'].forEach(d => app.use('/' + d, express.static(path.join(SITE, '3d', d), { maxAge: '1d', index: false })));
 
@@ -227,7 +228,7 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 // The live map, public (the main address above is owner-only and sends viewers to /passages)
-app.get('/map', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/map', (req, res) => res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false, headers: { 'Cache-Control': 'no-store' } }));
 
 // Control panel: an index of every page / overlay / API and what each one does
 app.get('/menu',  (req, res) => res.sendFile(path.join(__dirname, 'menu.html')));
@@ -1853,7 +1854,7 @@ async function refreshWeather() {
       icon: (j.weather && j.weather[0] && j.weather[0].icon) || null, windMph: j.wind ? Math.round(j.wind.speed) : null,
       gustMph: (j.wind && j.wind.gust) ? Math.round(j.wind.gust) : null, at: Date.now(),
       site: { temp: j.main.temp, id: ((j.weather || [])[0] || {}).id || 800, day: !/n$/.test(((j.weather || [])[0] || {}).icon || 'd'), clouds: (j.clouds || {}).all || 0,
-        wind: (j.wind || {}).speed || 0, gust: (j.wind || {}).gust || (j.wind || {}).speed || 0, deg: (j.wind || {}).deg || 0, visibility: j.visibility == null ? 10000 : j.visibility } };
+        wind: (j.wind || {}).speed || 0, gust: (j.wind || {}).gust || (j.wind || {}).speed || 0, deg: (j.wind || {}).deg || null, visibility: j.visibility == null ? 10000 : j.visibility } };
   } catch (e) { /* keep last good reading */ }
 }
 refreshWeather();
