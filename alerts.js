@@ -55,9 +55,10 @@ function words(s) {
   return { title: s.name + ' is about ' + s.etaMin + ' minutes away', body: (s.direction === 'eastbound' ? 'Eastbound, to Lake Huron' : 'Westbound, to Lake Michigan') + '. At the Mackinac Bridge around ' + at + '. Tap to watch live.', url: '/passages#watch', tag: letters(s.name) };
 }
 
+const SOON_MS = 4001;
 class Alerts {
   // store: { keys(), saveKeys(k), all(), put(id, sub), drop(id), sent(), saveSent(o) }   coming(): the ships on their way   site: our address
-  constructor({ store, coming, site, fetcher = (...a) => fetch(...a), now = () => Date.now() }) { Object.assign(this, { store, coming, site, fetcher, now, keys: null, subs: new Map(), sent: {}, hits: new Map(), busy: false }); }
+  constructor({ store, coming, site, fetcher = (...a) => fetch(...a), now = () => Date.now(), pause = ms => new Promise(r => setTimeout(r, ms)) }) { Object.assign(this, { store, coming, site, fetcher, now, pause, keys: null, subs: new Map(), sent: {}, hits: new Map(), busy: false }); }
   async start() {
     try {
       this.keys = await this.store.keys(); if (!this.keys) { this.keys = newKeys(); await this.store.saveKeys(this.keys); }
@@ -82,9 +83,11 @@ class Alerts {
     } catch (e) { console.error('🔔 alerts:', e.message); } finally { this.busy = false; }
   }
   async deliver(list, msg) { let ok = 0; for (let i = 0; i < list.length; i += AT_ONCE) ok += (await Promise.all(list.slice(i, i + AT_ONCE).map(([id, s]) => this.send(id, s, msg)))).filter(Boolean).length; return ok; }
-  async send(id, s, msg) {
+  // Google's service can answer "expired" for the first seconds of a brand-new address, so that answer counts only when it stays
+  async send(id, s, msg, waits = [3000]) {
     try {
-      const r = await this.fetcher(s.endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000), body: encrypt(JSON.stringify(msg), s.keys.p256dh, s.keys.auth), headers: { TTL: String(LEAD_MIN * 60), Urgency: 'high', 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', Authorization: signed(s.endpoint, this.keys, this.site) } });
+      const post = async () => await this.fetcher(s.endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000), body: encrypt(JSON.stringify(msg), s.keys.p256dh, s.keys.auth), headers: { TTL: String(LEAD_MIN * 60), Urgency: 'high', 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', Authorization: signed(s.endpoint, this.keys, this.site) } });
+      let r = await post(); for (const ms of waits) { if (r.status !== 404 && r.status !== 410) break; await this.pause(ms); r = await post(); }
       if (r.status === 404 || r.status === 410) { this.subs.delete(id); await this.store.drop(id); }   // she turned them off in her browser
       else if (!r.ok) console.error('🔔 push service said', r.status);
       return r.ok;
@@ -99,8 +102,9 @@ class Alerts {
     const id = idOf(s.endpoint), before = this.subs.has(id); if (!before && this.subs.size >= MAX_SUBS) return [503, { error: 'Alerts are full right now.' }];
     await this.store.put(id, s); this.subs.set(id, s);
     if (body.old && body.old !== s.endpoint) { const o = idOf(String(body.old)); if (this.subs.delete(o)) await this.store.drop(o); }
-    const hello = !before && !body.quietly && await this.send(id, s, { title: 'Ship alerts are on', body: s.all ? 'We will tell you about 15 minutes before each ship reaches the bridge.' : 'We will tell you when ' + (s.ships.length === 1 ? s.ships[0] + ' is' : 'one of your ' + s.ships.length + ' ships is') + ' about 15 minutes away.', url: '/upcoming', tag: 'hello' });
-    return before || body.quietly || hello ? [200, { ok: true, all: s.all, ships: s.ships, quiet: s.quiet }] : (this.subs.delete(id), await this.store.drop(id), [502, { error: 'The alert could not be sent to this browser. Try again.' }]);
+    // The first alert keeps trying for a minute, but the page gets its answer within SOON_MS
+    const hello = !before && !body.quietly && await Promise.race([this.pause(SOON_MS).then(() => 'soon'), this.send(id, s, { title: 'Ship alerts are on', body: s.all ? 'We will tell you about 15 minutes before each ship reaches the bridge.' : 'We will tell you when ' + (s.ships.length === 1 ? s.ships[0] + ' is' : 'one of your ' + s.ships.length + ' ships is') + ' about 15 minutes away.', url: '/upcoming', tag: 'hello' }, [500, 1000, 1500, 3000, 5000, 8000, 12000, 15000, 20000])]);
+    return before || body.quietly || hello ? [200, { ok: true, all: s.all, ships: s.ships, quiet: s.quiet, soon: hello === 'soon' }] : (this.subs.delete(id), await this.store.drop(id), [502, { error: 'The alert could not be sent to this browser. Try again.' }]);
   }
   async off(body) { const id = idOf(String(body && body.endpoint || '')); this.subs.delete(id); await this.store.drop(id); return [200, { ok: true }]; }
 }

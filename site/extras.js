@@ -43,7 +43,7 @@
   const current = async () => { const r = can && await navigator.serviceWorker.getRegistration('/'); return r ? r.pushManager.getSubscription() : null; };
   async function ask(path, body) { const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'The site did not answer. Try again in a minute.'); return j; }
   async function remember() { keep.set('alerts', JSON.stringify(mine)); try { await (await caches.open('alerts')).put('/choices', new Response(JSON.stringify(mine))); } catch (e) { /* only used when the browser changes its address */ } }
-  async function save(sub, quietly) { await ask('/api/alerts', { ...mine, sub: sub.toJSON(), quietly }); await remember(); keep.set('alertsAt', Date.now()); }
+  async function save(sub, quietly) { const a = await ask('/api/alerts', { ...mine, sub: sub.toJSON(), quietly }); await remember(); keep.set('alertsAt', Date.now()); return a; }
 
   let box = null;
   function build() {
@@ -70,8 +70,8 @@
         const ok = await Notification.requestPermission(); if (ok === 'denied') return cannot(body); if (ok !== 'granted') { tell('Your browser has not allowed notifications yet. Tap the button again and choose Allow.'); return; }
         const { key } = await ask('/api/alerts/key'); await navigator.serviceWorker.register('/sw.js', { scope: '/' }); const reg = await navigator.serviceWorker.ready;
         let s = await reg.pushManager.getSubscription(); if (s && s.options.applicationServerKey && btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey))) !== btoa(String.fromCharCode(...un64(key)))) { await s.unsubscribe(); s = null; }
-        s = s || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: un64(key) }); mine = { all, ships: list, quiet: nb.checked }; await save(s);
-        mark(true); await open(); const t = box.querySelector('.say'); t.textContent = on ? 'Saved.' : 'Alerts are on. We just sent you one to try.'; t.classList.add('good');
+        s = s || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: un64(key) }); mine = { all, ships: list, quiet: nb.checked }; const got = await save(s);
+        mark(true); await open(); const t = box.querySelector('.say'); t.textContent = on ? 'Saved.' : got && got.soon ? 'Alerts are on. One to try will arrive within a minute.' : 'Alerts are on. We just sent you one to try.'; t.classList.add('good');
       } catch (e) { tell(e.name === 'AbortError' || e.name === 'NotAllowedError' ? 'Your browser could not turn on notifications. In a private window they do not work.' : e.message); } finally { main.disabled = false; }
     };
     stop.onclick = async () => { stop.disabled = true; try { const s = await current(); if (s) { const endpoint = s.endpoint; await s.unsubscribe(); await ask('/api/alerts/off', { endpoint }).catch(() => {}); } mark(false); await open(); box.querySelector('.say').textContent = 'Alerts are off.'; } catch (e) { tell(e.message); stop.disabled = false; } };
