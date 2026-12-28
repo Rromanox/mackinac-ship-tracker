@@ -1,21 +1,26 @@
 // The real land around the Straits: heights and aerial photo from USGS, shoreline, buildings and street lamps from OpenStreetMap
 import * as THREE from 'three';
-import { U, lights, rng, setScale } from './util.js';
+import { U, early, lights, rng, setScale } from './util.js';
 
-const bin = async f => { const r = await fetch('/geo/' + f); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); };
-const json = async f => (await fetch('/geo/' + f)).json();
-const photo = f => new Promise((ok, no) => new THREE.TextureLoader().load('/geo/' + f, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; ok(t); }, undefined, no));
+const bin = async f => { const r = await early('/geo/' + f); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); };
+const json = async f => (await early('/geo/' + f)).json();
+const photo = async f => { const im = window.__early?.['/geo/' + f] ?? Object.assign(new Image(), { src: '/geo/' + f }); await im.decode(); const t = new THREE.Texture(im); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const unpack = (buf, w, h) => { const a = new Int16Array(buf); for (let r = 0; r < h; r++) { const o = r * w; if (r) a[o] += a[o - w]; for (let c = 1; c < w; c++) a[o + c] += a[o + c - 1]; } return a; };   // the phone files hold differences, which pack smaller
 
 export class Land {
   async load(q) {
-    const [meta, fb, nb, fp, np, bl, lm, tb] = await Promise.all([json('meta.json'), bin('far.bin'), bin('near.bin'), photo(q.small ? 'far-m.jpg' : 'far.jpg'), photo(q.small ? 'near-m.jpg' : 'near.jpg'), json('buildings.json'), json('lamps.json'), bin('trees.bin')]);
-    setScale(meta); this.meta = meta; const F = meta.far, N = meta.near; this.near = new Int16Array(nb); this.far = new Int16Array(fb);
+    const sm = q.small, [meta, fb, nb, fp, np] = await Promise.all([json('grid.json'), bin(sm ? 'far-m.bin' : 'far.bin'), bin(sm ? 'near-m.bin' : 'near.bin'), photo(sm ? 'far-m.webp' : 'far.jpg'), photo(sm ? 'near-m.webp' : 'near.jpg')]);
+    if (sm) { meta.far = meta.farM; meta.near = meta.nearM; }   // phones: half the height grid
+    setScale(meta); this.meta = meta; const F = meta.far, N = meta.near; this.near = sm ? unpack(nb, N.w, N.h) : new Int16Array(nb); this.far = sm ? unpack(fb, F.w, F.h) : new Int16Array(fb);
     const tex = (a, w, h) => { const d = new Uint16Array(w * h); for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) d[r * w + c] = THREE.DataUtils.toHalfFloat(a[r * w + c] / 50); const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     this.nearTex = tex(this.near, N.w, N.h); this.farTex = tex(this.far, F.w, F.h); const bx = b => new THREE.Vector4(b.x0, -b.n1, b.x1 - b.x0, b.n1 - b.n0); this.nearBox = bx(N); this.farBox = bx(F);
     this.group = new THREE.Group();
-    this.group.add(this.mesh(this.far, F, 2, fp, this.farTex, N), this.mesh(this.near, N, q.fast ? 3 : 2, np, this.nearTex));
-    this.group.add(this.buildings(bl), this.trees(new Int16Array(tb), q.fast ? 3 : 1)); const L = []; for (let i = 0; i < lm.length; i += 3) L.push({ p: [lm[i], lm[i + 2] / 10 + 7.5, -lm[i + 1]], c: i % 5 ? 0xffd9a0 : 0xfff2dc, r: .3, k: .75 }); this.group.add(lights(L, { min: 1.2 }));
+    this.group.add(this.mesh(this.far, F, sm ? 1 : 2, fp, this.farTex, N), this.mesh(this.near, N, q.fast && !sm ? 3 : 2, np, this.nearTex));
     return this;
+  }
+  async towns(q) {   // houses, trees and street lamps; on a phone they come after the first picture
+    const [bl, lm, tb] = await Promise.all([json('buildings.json'), json('lamps.json'), bin('trees.bin')]), trees = this.trees(new Int16Array(tb), q.fast ? 3 : 1); trees.traverse(x => x.layers.set(1));
+    this.group.add(this.buildings(bl), trees); const L = []; for (let i = 0; i < lm.length; i += 3) L.push({ p: [lm[i], lm[i + 2] / 10 + 7.5, -lm[i + 1]], c: i % 5 ? 0xffd9a0 : 0xfff2dc, r: .3, k: .75 }); this.group.add(lights(L, { min: 1.2 }));
   }
   height(x, z) { const f = (a, b, s) => { const c = Math.floor((x - b.x0) / b.cell), r = Math.floor((b.n1 + z) / b.cell); return c < 0 || r < 0 || c >= b.w || r >= b.h ? null : a[r * b.w + c] / 50; }; return f(this.near, this.meta.near) ?? f(this.far, this.meta.far) ?? -60; }
   inside(x, z) { const b = this.meta.far; return x > b.x0 && x < b.x1 && -z > b.n0 && -z < b.n1; }

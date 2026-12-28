@@ -4,7 +4,19 @@ import * as THREE from 'three';
 import { Effect, EffectAttribute } from 'postprocessing';
 import { AerialPerspectiveEffect, PrecomputedTexturesGenerator, SkyLightProbe, SkyMaterial, StarsGeometry, StarsMaterial, SunDirectionalLight, getECIToECEFRotationMatrix, getMoonDirectionECI, getSunDirectionECI } from '@takram/three-atmosphere';
 import { Ellipsoid, Geodetic, radians } from '@takram/three-geospatial';
-import { ORIGIN, U, clamp, lerp, rng, smooth } from './util.js';
+import { ORIGIN, U, early, clamp, lerp, rng, smooth } from './util.js';
+
+// Phones load the sky's tables ready-made (made once with PrecomputedTexturesGenerator on the grid in vite.config.js) instead of working them out: brightness on a log scale in steps of 1/100, stored as differences
+async function bakedAir() {
+  const r = await early('/sky/air.bin'); if (!r.ok) throw new Error('HTTP ' + r.status); const by = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); let at = 0;
+  const half = new Uint16Array(4096); for (let i = 0; i < 4096; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.max(0, 2 ** ((i - 2300) / 100) - 2 ** -23));
+  const take = (w, h, d) => { const n = w * h * d, out = new Uint16Array(n * 4), v = new Int32Array(n), all = n * 4, row = w, page = w * h;
+    for (let c = 0; c < 4; c++) { const o = at + c * n; for (let i = 0; i < n; i++) { const u = by[o + i] | by[o + i + all] << 8; v[i] = (u >>> 1) ^ -(u & 1); }
+      for (let i = 0; i < n; i++) if (i % page >= row) v[i] += v[i - row]; for (let i = page; i < n; i++) v[i] += v[i - page];
+      for (let i = 0; i < n; i++) out[i * 4 + c] = half[v[i]]; }
+    at += all * 2; const t = d > 1 ? new THREE.Data3DTexture(out, w, h, d) : new THREE.DataTexture(out, w, h); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
+  return { transmittanceTexture: take(256, 64, 1), irradianceTexture: take(64, 16, 1), scatteringTexture: take(256, 64, 16) };
+}
 
 class FogEffect extends Effect {   // haze, snow and fog between the camera and things; the horizon goes with them
   constructor(camera) {
@@ -39,9 +51,12 @@ export class Environment {
     this.clouds(); this.falling();
   }
   async load() {
-    const gen = new PrecomputedTexturesGenerator(this.renderer); await gen.update(); const t = gen.textures; this.gen = gen;
-    Object.assign(this.skyMat, t); Object.assign(this.aerial, t); this.sun.transmittanceTexture = t.transmittanceTexture; this.sky.irradianceTexture = t.irradianceTexture;
-    const buf = await (await fetch('/sky/stars.bin')).arrayBuffer(); this.starMat = new StarsMaterial(); Object.assign(this.starMat, t); this.starMat.worldToECEFMatrix.copy(this.toECEF); this.starMat.pointSize = 1.4;
+    let t = window.__small ? await bakedAir().catch(e => console.warn('sky file', e)) : null;
+    if (!t) { const gen = new PrecomputedTexturesGenerator(this.renderer, { higherOrderScattering: !window.__small }); await gen.update(); t = gen.textures; this.gen = gen; }
+    Object.assign(this.skyMat, t); Object.assign(this.aerial, t); this.sun.transmittanceTexture = t.transmittanceTexture; this.sky.irradianceTexture = t.irradianceTexture; this.lut = t;
+  }
+  async starfield() {
+    const t = this.lut, buf = await (await early('/sky/stars.bin')).arrayBuffer(); this.starMat = new StarsMaterial(); Object.assign(this.starMat, t); this.starMat.worldToECEFMatrix.copy(this.toECEF); this.starMat.pointSize = 1.4;
     this.stars = new THREE.Points(new StarsGeometry(buf), this.starMat); this.stars.frustumCulled = false; this.stars.renderOrder = -9; this.scene.add(this.stars);
   }
   clouds() {

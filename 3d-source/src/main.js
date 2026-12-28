@@ -4,13 +4,13 @@ import { BloomEffect, BrightnessContrastEffect, Effect, EffectComposer, EffectPa
 import { DitheringEffect } from '@takram/three-geospatial-effects';
 import { Environment } from './env.js'; import { Water } from './water.js'; import { Land } from './land.js';
 import { buildBridge, deckY, onDeck, TOWER } from './bridge.js'; import { Ship, FLEET, identify, key } from './ships.js';
-import { AXIS, KN, LPR, MI, U, clamp, lerp, smooth, toWorld } from './util.js';
+import { AXIS, KN, LPR, MI, U, clamp, early, lerp, smooth, toWorld } from './util.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), TZ = 'America/Detroit', esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const phone = matchMedia('(max-width: 768px)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TIERS = { high: { dpr: 1.75, refl: 1280, ms: 4 }, balanced: { dpr: 1.25, refl: 896, ms: 4 }, fast: { dpr: 1, refl: 512, ms: 0 }, pocket: { dpr: 1.5, refl: 512, ms: 2 } };
 // Phones and tablets get smaller pictures and shadows: Safari on an iPhone stops giving out 3D once a page has used too much memory
-const small = phone || (navigator.maxTouchPoints > 1 && /Mac|iP(hone|ad|od)|Android|Linux arm/.test(navigator.platform + navigator.userAgent)), store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
+const small = !!window.__small, store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 let tier = Q.get('quality') in TIERS ? Q.get('quality') : store('light3d') ? 'fast' : small ? 'pocket' : 'high';
 const at = (u, v, y) => new THREE.Vector3(u * Math.sin(AXIS) + v * Math.cos(AXIS), y, -(u * Math.cos(AXIS) - v * Math.sin(AXIS)));   // along the bridge, across it, up
 
@@ -111,7 +111,7 @@ const followAt = new THREE.Vector3();
 
 // ── Live ships ──
 const ships = new Map(); let feed = [], feedAt = 0, feedErr = false; const active = () => state.mode === 'replay' ? [state.replay.ship] : [...ships.values()];
-async function poll() { try { const r = await fetch('/api/map/ships', { cache: 'no-store' }); if (!r.ok) throw 0; const now = Date.now(); feed = (await r.json()).ships; feedAt = now; feedErr = false; const seen = new Set();
+async function poll() { try { const r = await early('/api/map/ships', { cache: 'no-store' }); if (!r.ok) throw 0; const now = Date.now(); feed = (await r.json()).ships; feedAt = now; feedErr = false; const seen = new Set();
     for (const o of feed) { const p = toWorld(o.lat, o.lon); if (!land.inside(p.x, p.z)) continue; seen.add(o.mmsi); let s = ships.get(o.mmsi); if (s && s.name !== (o.name || 'Unknown ship')) { drop(o.mmsi); s = null; } if (!s) { s = new Ship(o, facts, scene); ships.set(o.mmsi, s); s.g.visible = state.mode === 'live'; } s.report(o, now); }
     for (const k of [...ships.keys()]) if (!seen.has(k)) drop(k); } catch { feedErr = true; } if (state.mode === 'live') list(); }
 function drop(k) { const s = ships.get(k); if (state.sel === s) select(null); if (follow === s) follow = null; s.dispose(); ships.delete(k); }
@@ -124,7 +124,7 @@ function lane() { const pts = [[-15000, 1500], [-9000, 700], [-3500, 60], [0, 0]
 // A pass whose ship was recorded going under the bridge replays her real track; the others follow the usual lane
 let crossings = [], recording = false;
 const crossing = p => crossings.filter(c => key(c.name) === key(p.name) && c.direction === p.direction && Math.abs(c.at - p.at) < 20 * 60000).sort((a, b) => Math.abs(a.at - p.at) - Math.abs(b.at - p.at))[0];
-async function loadTracks() { try { const r = await (await fetch('/api/tracks', { cache: 'no-store' })).json(); crossings = r.crossings; recording = r.recording; } catch { recording = false; } }
+async function loadTracks() { try { const r = await (await early('/api/tracks', { cache: 'no-store' })).json(); crossings = r.crossings; recording = r.recording; } catch { recording = false; } }
 async function getTrack(p) { const c = crossing(p); if (!c && !p.track) return null; try { let r = p.track ? await fetch(`/api/track?ship=${encodeURIComponent(p.name)}&at=${p.at}`) : null; if (!r?.ok && c) r = await fetch(`/api/track?mmsi=${c.mmsi}&at=${c.at}`); if (!r?.ok) return null; const j = await r.json(); let h = 0; const pts = j.points.map(([t, lat, lon, sog, cog, hdg]) => { if (hdg != null) h = hdg * Math.PI / 180; else if (sog > .6 && cog != null) h = cog * Math.PI / 180; return { t, ...toWorld(lat, lon), v: sog, h }; }); const first = pts.find(q => q.v > .6); if (first) for (const q of pts) { if (q === first) break; q.h = first.h; } return pts.length > 1 ? { at: j.at, dim: j.dim, pts } : null; } catch { return null; } }
 function onTrack(pts, t) {   // smooth curve through the reported positions, heading and speed blended between reports
   let i = 1; while (i < pts.length - 1 && pts[i].t < t) i++; const a = pts[i - 1], b = pts[i], o = pts[i - 2] || a, n = pts[i + 1] || b, T = b.t - a.t || 1, k = clamp((t - a.t) / T), k2 = k * k, k3 = k2 * k;
@@ -187,26 +187,33 @@ $('#cam-match').onclick = matchCam;
 let slow = 0, frames = 0, ftSum = 0, ready = false, fixed = Q.has('quality'); function setTier(t) { tier = t; const q = TIERS[t]; composer.multisampling = q.ms; water.resize(q.refl); size(); }
 function pace(ms) { if (ms > 250 || document.hidden || fixed) return; ftSum += ms; frames++; if (frames < 120) return; const a = ftSum / frames; frames = ftSum = 0; slow = a > 26 ? slow + 1 : 0; if (slow >= 2 && tier !== 'fast') { setTier(tier === 'high' ? 'balanced' : 'fast'); slow = 0; } }
 
-let prev = performance.now(), sec = 0;
+let prev = performance.now(), sec = 0, turnShadow = false;   // phones redraw the shadows every other frame
 function frame(t) { const raw = t - prev; prev = t; const dt = clamp(raw / 1000, 0, .1); pace(raw); tick(dt); }
 function tick(dt) { U.uTime.value += dt; const now = Date.now(); if (state.mode === 'replay') stepReplay(dt); const A = active(); for (const s of A) s.update(now, dt, U.uTime.value, env.wx.wind); bridge.userData.update(dt, look && state.view === 'drive' ? -2700 + drive % 4900 : null); moveCamera(dt);
   const d = skyTime(), focus = controls.target, dist = camera.position.distanceTo(focus); U.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height; env.fu.uH.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   const mo = parts(d); U.uGreen.value = smooth(4.2, 5.4, mo.month + mo.day / 31) * (1 - smooth(10.2, 11.2, mo.month + mo.day / 31)); U.uSnow.value = lerp(U.uSnow.value, ground, 1 - Math.exp(-dt));
   const f2 = look ? camera.position.clone().lerp(focus, clamp(900 / Math.max(dist, 1))) : focus; env.update(d, dt, f2, look ? 1500 : dist); bloom.luminanceMaterial.threshold = 1.15 / env.exposure; bloom.luminanceMaterial.smoothing = .5 / env.exposure; bloom.intensity = lerp(.32, .85, env.night);
   water.light(env); water.wakes(A.filter(s => s.sog > .8).sort((a, b) => a.g.position.distanceToSquared(camera.position) - b.g.position.distanceToSquared(camera.position)).slice(0, 8).map(s => s.wake()));
-  renderer.info.reset(); renderer.shadowMap.needsUpdate = true; water.render(renderer, scene, camera); composer.render(dt); labels(); pinLabels(); sec += dt; if (sec > .25) { sec = 0; ui(); live(); if (!cam.hidden) camNote(); } }
+  renderer.info.reset(); renderer.shadowMap.needsUpdate = !small || (turnShadow = !turnShadow); water.render(renderer, scene, camera); composer.render(dt); labels(); pinLabels(); sec += dt; if (sec > .25) { sec = 0; ui(); live(); if (!cam.hidden) camNote(); } }
 
+// Hand every shader to the graphics driver at once, so that it prepares them side by side instead of one by one at the first picture
+function warm() { const old = renderer.getRenderTarget(), one = m => { const o = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), sc = new THREE.Scene(); sc.add(o); return renderer.compileAsync(sc, camera).catch(() => {}); };
+  renderer.setRenderTarget(composer.inputBuffer); const jobs = [renderer.compileAsync(scene, camera).catch(() => {})]; for (const p of composer.passes) if (p.fullscreenMaterial) { renderer.setRenderTarget(p.renderToScreen ? null : composer.inputBuffer); jobs.push(one(p.fullscreenMaterial)); } renderer.setRenderTarget(old); return Promise.all(jobs); }
 (async () => {
   const say = t => $('#load p').textContent = t;
   try {
     size(); if (!renderer.capabilities.isWebGL2) throw new Error('This browser cannot show 3D (WebGL 2 is off).'); say('Loading the Straits'); land = new Land();
-    const [, , fx, wx, ps] = await Promise.all([land.load({ fast: tier === 'fast' || small, small }), env.load(), fetch('/api/vessel-facts').then(r => r.json()).catch(() => null), fetch('/api/weather').then(r => r.json()).catch(() => null), fetch('/api/passages').then(r => r.json()).catch(() => null)]);
-    (fx?.vessels || []).forEach(v => facts.set(key(v.name), v)); state.liveWx = wx?.current || null; passes = readPasses(ps); await loadTracks(); say('Building the bridge'); await new Promise(r => setTimeout(r));
-    land.group.children.forEach((o, i) => { if (i === 3) o.traverse(x => x.layers.set(1)); }); scene.add(land.group); bridge = buildBridge(); scene.add(bridge); water = new Water(land, { size: TIERS[tier].refl, taps: small ? 5 : 8 }); scene.add(water.mesh); lane(); makePins(); await poll();
+    const get = u => early(u).then(r => r.json()).catch(() => null), detail = { fast: tier === 'fast' || small, small }, tracks = loadTracks();
+    const known = Promise.all([get('/api/vessel-facts').then(r => (r?.vessels || []).forEach(v => facts.set(key(v.name), v))), get('/api/passages').then(r => { passes = readPasses(r); })]), wx0 = get('/api/weather'), later = small && !Q.has('replay'), ground0 = land.load(detail); ground0.catch(() => {});
+    await env.load(); await pause(0); bridge = buildBridge(); scene.add(bridge); warm();   // the bridge needs no files: put it up while the land is still on its way
+    await ground0; if (!later) await known; const wx = await (later ? Promise.race([wx0, pause(2500)]) : wx0); state.liveWx = wx?.current || null; say('Building the bridge'); await pause(0);
+    const rest = async () => { await Promise.all([land.towns(detail), env.starfield()]).catch(e => console.warn('towns', e)); };   // a phone shows the bridge first; towns, stars and ships follow
+    scene.add(land.group); water = new Water(land, { size: TIERS[tier].refl, taps: small ? 5 : 8 }); scene.add(water.mesh); lane(); makePins(); await Promise.race([warm(), pause(5000)]); if (!later) { await tracks; await rest(); await poll(); }
     if (Q.get('wx') in WX) $('#wx').value = state.wx = Q.get('wx'); if (Q.has('t')) state.sky = +Q.get('t'); weather(true); camera.position.copy(VIEWS.bridge.p()); controls.target.copy(VIEWS.bridge.t());
     if (Q.has('replay')) { tab = 'replay'; const i = Math.max(0, passes.findIndex(p => key(p.name) === key(Q.get('replay')))); await startReplay(passes[i], i); if (Q.has('at')) state.replay.t = clamp(state.replay.zero + Q.get('at') * 1000, state.replay.from, state.replay.to); if (Q.has('hold')) state.replay.play = false; if (Q.get('view') in VIEWS) view(Q.get('view')); } else view(Q.get('view') in VIEWS ? Q.get('view') : 'bridge');
     const cur = $('.site-nav [aria-current]'); if (cur) cur.parentElement.scrollLeft = cur.offsetLeft;
     list(); ui(); tick(0); tick(.016); ready = true; $('#load').classList.add('gone'); loadCams().then(() => { let want = 'on'; try { want = localStorage.getItem('cam3d') || (phone || innerHeight < 520 ? 'off' : 'on'); } catch { } if (want === 'on') showCam(true, false); }); setInterval(loadCams, 120000); setInterval(poll, 5000); setInterval(async () => { await loadTracks(); try { const r = await fetch('/api/passages'); if (r.ok) passes = readPasses(await r.json()); } catch { } if (tab === 'replay') { const el = $('#list'), y = el.scrollTop; list(); el.scrollTop = y; } }, 60000); setInterval(async () => { try { state.liveWx = (await (await fetch('/api/weather')).json()).current; weather(); } catch { } }, 600000);
-    window.__app = { tone, bloom, renderer, scene, camera, controls, env, water, land, state, ships, tick, view, setTier, startReplay, passes, followShip, shipBridge, get tier() { return tier; }, THREE }; prev = performance.now(); renderer.setAnimationLoop(frame); window.__ready = true;
+    window.__app = { get passes() { return passes; }, tone, bloom, renderer, scene, camera, controls, env, water, land, state, ships, tick, view, setTier, startReplay, followShip, shipBridge, get tier() { return tier; }, THREE }; prev = performance.now(); renderer.setAnimationLoop(frame); window.__ready = true;
+    if (later) { wx0.then(w => { if (!wx && w?.current) { state.liveWx = w.current; weather(); } }); await pause(60); await known; await poll(); if (tab === 'replay') list(); await pause(120); await rest(); } window.__whole = true;
   } catch (e) { console.error(e); sorry(e.message || 'unknown'); }
 })();

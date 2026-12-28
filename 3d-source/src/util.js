@@ -8,6 +8,8 @@ export const toWorld = (lat, lon) => ({ x: (lon - ORIGIN.lon) * scale.lon, z: -(
 export const AXIS = 5.98 * Math.PI / 180;   // the bridge runs 5.98° east of true north (from the camera-label calibration)
 export const FT = 0.3048, KN = 0.514444, MI = 1609.344;
 
+// Files that the page's head already asked for, before this program had loaded
+export const early = (u, o) => { const e = window.__early?.[u]; if (!e) return fetch(u, o); delete window.__early[u]; return e.catch(() => fetch(u, o)); };
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
