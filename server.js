@@ -197,13 +197,23 @@ function readSiteWeather() {
   siteWeather.asked = Date.now();
   return siteWeather.busy = (async () => {
     try {
-      const r = await fetch(SITE_WEATHER_URL, { signal: AbortSignal.timeout(12000) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const raw = await r.text(), { withRealSky } = await import('./site-weather.mjs');
+      // Open-Meteo limits how often one address may ask, and Render's addresses are shared: when it says no,
+      // the reading the server already takes for the stream (OpenWeather) is used instead
+      const raw = await fetch(SITE_WEATHER_URL, { signal: AbortSignal.timeout(12000) }).then(r => { if (!r.ok) throw new Error('Open-Meteo HTTP ' + r.status); return r.text(); })
+        .catch(e => { const own = streamWeather(); if (!own) throw e; console.log('🌤️ site weather from OpenWeather:', e.message); return JSON.stringify({ current: own }); });
+      const { withRealSky } = await import('./site-weather.mjs');
       siteWeather.body = await withRealSky(raw).catch(() => raw); siteWeather.at = Date.now();
     } catch (e) { console.error('🌤️ site weather:', e.message); }
     siteWeather.busy = null;
   })();
+}
+function streamWeather() {   // the stream's own reading, in the form the pages expect
+  const w = currentWeather, x = w && w.site;
+  if (!x || w.tempF == null || Date.now() - w.at > 60 * 60 * 1000) return null;
+  const i = x.id, code = i < 300 ? 95 : i < 400 ? 53 : i === 500 ? 61 : i === 501 ? 63 : i === 511 ? 67 : i < 511 ? 65 : i < 600 ? 81 : i === 600 ? 71 : i === 602 ? 75 : i < 700 ? 73
+    : i === 701 || i === 741 ? 45 : i < 800 ? 3 : i === 800 ? 0 : i === 801 ? 1 : i === 802 ? 2 : 3;
+  return { temperature_2m: x.temp, weather_code: code, cloud_cover: x.clouds, wind_speed_10m: x.wind, wind_gusts_10m: x.gust, wind_direction_10m: x.deg,
+    visibility: x.visibility >= 10000 ? 24000 : x.visibility, snow_depth: null, is_day: x.day ? 1 : 0 };   // OpenWeather stops counting at 10 km
 }
 app.get('/api/weather', async (req, res) => {
   const now = Date.now();
@@ -1841,7 +1851,9 @@ async function refreshWeather() {
     const j = await r.json();
     if (j && j.main) currentWeather = { tempF: Math.round(j.main.temp), desc: ((j.weather && j.weather[0] && j.weather[0].description) || '').toLowerCase(),
       icon: (j.weather && j.weather[0] && j.weather[0].icon) || null, windMph: j.wind ? Math.round(j.wind.speed) : null,
-      gustMph: (j.wind && j.wind.gust) ? Math.round(j.wind.gust) : null, at: Date.now() };
+      gustMph: (j.wind && j.wind.gust) ? Math.round(j.wind.gust) : null, at: Date.now(),
+      site: { temp: j.main.temp, id: ((j.weather || [])[0] || {}).id || 800, day: !/n$/.test(((j.weather || [])[0] || {}).icon || 'd'), clouds: (j.clouds || {}).all || 0,
+        wind: (j.wind || {}).speed || 0, gust: (j.wind || {}).gust || (j.wind || {}).speed || 0, deg: (j.wind || {}).deg || 0, visibility: j.visibility == null ? 10000 : j.visibility } };
   } catch (e) { /* keep last good reading */ }
 }
 refreshWeather();
