@@ -21,7 +21,7 @@ export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return 
 export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // Uniforms every shader patch shares
-export const U = { uBounce: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: 0 }, uPix: { value: 0.001 }, uSnow: { value: 0 }, uGreen: { value: 1 }, uFall: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } };
+export const U = { uBounce: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: 0 }, uPix: { value: 0.001 }, uSnow: { value: 0 }, uWet: { value: 0 }, uGreen: { value: 1 }, uFall: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } };
 
 // One draw call for thousands of straight members: each is a unit box stretched between two points
 export class Beams {
@@ -83,6 +83,13 @@ export function snowy(mat, top = .9, side = .12) {
   const was = mat.onBeforeCompile, id = 'snowy' + bounced++, key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => id;
   mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uSnow = U.uSnow; if (!/uniform float [\w,]*uSnow/.test(sh.fragmentShader)) sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader; sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { float up = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93,.94,.95), uSnow * max(${side.toFixed(2)}, ${top.toFixed(2)} * smoothstep(.3, .75, up))); }`); };
+  return mat;
+}
+// Rain on roads and decks: darker, and seen at a slant they shine with the sky
+export function wet(mat, k = 1) {
+  const was = mat.onBeforeCompile, id = 'wet' + bounced++; mat.customProgramCacheKey = () => id;
+  mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uWet = U.uWet; sh.uniforms.uSheen = U.uBounce; sh.fragmentShader = 'uniform float uWet; uniform vec3 uSheen;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    { float wk = uWet * ${k.toFixed(2)}, gr = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); diffuseColor.rgb *= 1. - .5 * wk; roughnessFactor = mix(roughnessFactor, .28, wk); totalEmissiveRadiance += uSheen * wk * (.05 + 2.1 * gr * gr * gr * gr); }`); };
   return mat;
 }
 export function bounce(mat) {

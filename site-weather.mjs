@@ -18,6 +18,7 @@ export function blend(current, reports, now = Date.now()) {
   c.weather_code = thunder ? 95 : snow ? step(snow, 71, 73, 75) : rain ? step(rain, 61, 63, 65) : fog ? 45 : cloud < 12 ? 0 : cloud < 37 ? 1 : cloud < 70 ? 2 : 3;
   if (snow || rain || thunder) c.cloud_cover = Math.max(cloud, 90);
   const v = fresh.slice(0, 2).map(o => o.visibility?.value).find(Number.isFinite); if (v !== undefined) c.visibility = v >= 16000 ? Math.max(v, 19000) : v;
+  if (c.weather_code === 45) { const low = fresh.slice(0, 2).filter(o => (o.presentWeather || []).some(w => /fog/.test(w.weather))).map(o => o.visibility?.value).filter(Number.isFinite); if (low.length) c.visibility = Math.min(...low); }   // how far one can see where the fog is
   return { ...c, sky_from: 'airports' };
 }
 export async function withRealSky(body) {

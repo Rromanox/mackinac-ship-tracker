@@ -1,7 +1,7 @@
 // The streets of Mackinaw City: where they run and what they are comes from OpenStreetMap, how wide they are was measured on the aerial photo.
 // Pavement, lane lines, crosswalks and parking stalls are drawn in the shader, so they stay sharp from any height.
 import * as THREE from 'three';
-import { U, bounce, late, rest } from './util.js';
+import { U, bounce, late, rest, wet } from './util.js';
 
 const open = a => { const P = []; let x = 0, n = 0; for (let i = 0; i < a.length; i += 2) P.push([(x += a[i]) / 10, (n += a[i + 1]) / 10]); return P; };
 const NORTH = -3090;   // from here on the approach to the bridge is built in bridge.js
@@ -47,7 +47,7 @@ export async function roads(data, lay) {
       float wear = .62 + .38 * rn(vXZ * 1.7); c = mix(c, white, w * wear * .85); c = mix(c, yel, y * wear * .92);
       if (k < 7.8 && ${deck ? 'false' : 'true'}) al *= smoothstep(0., k > 6.5 ? 1.1 : .35 + aa, edge + (rn(vXZ * 1.3) - .5) * (k > 6.5 ? .9 : k > 3.5 ? .35 : .08)); if (k > 6.8 && k < 7.8) al *= .85;
       float tr = k < 4.5 ? smoothstep(.75, .3, abs(abs(abs(A) - (H > 3.2 ? 1.85 : 0.)) - .85)) : 0., sn = uSnow * (k < 1.5 ? .55 : k < 2.5 ? .6 : k < 3.5 ? .82 : .9) * (1. - .6 * tr) * (.8 + .3 * rn(vXZ * .5)); c = mix(c, vec3(.86, .88, .9), clamp(sn, 0., 1.) * (k > 7.8 && k < 8.5 ? 0. : 1.)); if (k > 7.8 && k < 8.5) al *= 1. - uSnow * .75;
-      diffuseColor = vec4(c, al);`); }; m.customProgramCacheKey = () => 'road' + deck; bounce(m); return m; };
+      diffuseColor = vec4(c, al);`); }; m.customProgramCacheKey = () => 'road' + deck; wet(bounce(m)); return m; };
   const G = new THREE.Group(); for (const [m, deck] of [[flat, false], [decks, true]]) { if (!m.idx.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nor, 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(m.way, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(m.kind, 3)); g.setIndex(m.idx); g.computeBoundingSphere(); const o = new THREE.Mesh(g, paint(deck)); o.receiveShadow = true; o.castShadow = deck; o.renderOrder = deck ? 0 : -1; o.layers.set(1); G.add(o); await rest(); }
   return G;
 }

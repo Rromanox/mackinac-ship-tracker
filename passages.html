@@ -8,11 +8,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ships Under the Bridge — Mackinac Tracker</title>
+<title>Ships Under the Mackinac Bridge: Live Cam and Ship Log</title>
+<link rel="canonical" href="https://ships.shadowofthebridge.com/passages">
 <meta name="description" content="Every freighter that passed under the Mackinac Bridge, month by month, with a picture from the live Freighter Cam and the weather when it passed.">
 <!-- preview -->
 <meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="Ships Under the Mackinac Bridge"><meta property="og:description" content="Live cameras, the next ship on her way, and every freighter that passed under the Mackinac Bridge, with pictures."><meta property="og:url" content="https://ships.shadowofthebridge.com/passages"><meta property="og:image" content="https://ships.shadowofthebridge.com/brand/share-home.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Ships Under the Mackinac Bridge"><meta name="twitter:card" content="summary_large_image">
 <!-- /preview -->
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Ships Under the Mackinac Bridge","alternateName":"Mackinac Straits ship tracker","url":"https://ships.shadowofthebridge.com/"}</script>
 <link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
 <link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -433,6 +435,11 @@ readUrl();
 if (state.ship) $('q').value = state.ship;
 load();
 loadLive();
+// A stream that restarts gets a new video ID: switch to it, so nobody is left watching the old one
+setInterval(async () => {
+  if (document.hidden || !liveCam || !livePlayer.id) return;
+  try { const r = await fetch('/api/live-streams'), c = r.ok && ((await r.json()).cams || []).find(c => c.key === liveCam); if (c && c.videoId !== livePlayer.id) { document.querySelector('#liveTabs [data-key="' + CSS.escape(c.key) + '"]').onclick = () => showCam(c); showCam(c); } } catch (e) { /* next time */ }
+}, 120000);
 loadNext();
 </script>
 <script src="/straits.js" defer></script>

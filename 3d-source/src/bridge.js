@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { traffic } from './cars.js';
 import { buildShore, road as wholeRoad } from './shore.js';
-import { AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
+import { AXIS, Beams, U, bounce, snowy, wet, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
 
 export const TOWER = 579.12, BENT = 1127.76, ANCHOR = 1262;           // metres from midspan (3,800 ft main span, 1,800 ft side spans)
 export const TOWER_H = 168, DECK_MID = 60.7, SOUTH = -3187, NORTH = 2399;  // 552 ft towers, roadway 199 ft up at midspan, ends from OpenStreetMap
@@ -86,7 +86,7 @@ export function buildBridge(small) {
       { float rut = min(abs(ax - 1.45), min(abs(ax - 3.1), min(abs(ax - 4.85), abs(ax - 6.5)))), lie = smoothstep(.3, .75, rut + .35 * (rn(vec2(ax * 2., vR.y * .22)) - .5)); lie = max(lie * .8, smoothstep(6.9, 7.5, ax + .5 * rn(vec2(1., vR.y * .3)))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.91,.92,.93), uSnow * mix(.3, .08 + .7 * lie, on)); }   /* wheels keep four tracks a lane pair open; the rest lies white */`)
       .replace('#include <emissivemap_fragment>', `float lz = (fract(vR.y / ${LAMP_STEP.toFixed(1)}) - .5) * ${LAMP_STEP.toFixed(1)}; float pool = exp(-lz * lz / 210.);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .8) * (.10 + .55 * pool) * uLamp * .16 * mix(.12, 1., on);`); };
-  bounce(road); const rm = new THREE.Mesh(flat, road); rm.castShadow = rm.receiveShadow = true; g.add(rm);
+  wet(bounce(road)); const rm = new THREE.Mesh(flat, road); rm.castShadow = rm.receiveShadow = true; g.add(rm);
 
   // ── Main cables ──
   class Cable extends THREE.Curve { constructor(s) { super(); this.s = s; } getPoint(t, o = new THREE.Vector3()) { const u = lerp(-ANCHOR, ANCHOR, t); return o.set(this.s * CABLE_X, cableY(u), -u); } }
@@ -107,7 +107,7 @@ export function buildBridge(small) {
   const parts = () => { const a = []; for (const s of [-1, 1]) { a.push(taper(6, TOWER_H - 2, s, 1, .78), taper(6, TOWER_H - 5, s, .58, 1)); const cap = new THREE.BoxGeometry(5, 3.2, 7); cap.translate(s * CABLE_X, TOWER_H - .4, 0); const cap2 = new THREE.BoxGeometry(3, 1.6, 4.6); cap2.translate(s * CABLE_X, TOWER_H + 1.7, 0); const base = new THREE.BoxGeometry(7.4, 3.6, 12); base.translate(s * 12.7, 8.6, 0); a.push(cap, cap2, base); }
     a.push(strut(166, 9.4, 5), strut(132, 9, 6), strut(95, 9.6, 7), strut(37, 8.4, 6.5)); return a.map(x => { x = x.index ? x.toNonIndexed() : x; x.deleteAttribute('uv'); x.computeVertexNormals(); return x; }); };
   const one = mergeGeometries(parts());
-  for (const s of [-1, 1]) { const t = one.clone(); t.translate(0, 0, -s * TOWER); tg.push(t); for (const x of [-1, 1]) { const a = new THREE.CylinderGeometry(7.4, 7.8, 10, 40); a.translate(x * 12.7, 2.4, -s * TOWER); const b = new THREE.CylinderGeometry(8.8, 9.2, 4.6, 40); b.translate(x * 12.7, -.6, -s * TOWER); piers.push(a, b); } }
+  for (const s of [-1, 1]) { const t = one.clone(); t.translate(0, 0, -s * TOWER); tg.push(t); for (const x of [-1, 1]) { const a = new THREE.CylinderGeometry(7.4, 7.8, 10, 40); a.translate(x * 12.7, 2.4, -s * TOWER); const b = new THREE.CylinderGeometry(8.8, 9.4, 8.6, 40); b.translate(x * 12.7, -2.6, -s * TOWER); piers.push(a, b); } }
   const tower = new THREE.Mesh(mergeGeometries(tg), ivory); tower.castShadow = tower.receiveShadow = true; g.add(tower);
 
   // ── Concrete: anchor blocks, cable bents, approach piers ──

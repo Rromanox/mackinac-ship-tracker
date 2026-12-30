@@ -137,6 +137,7 @@ function isOwner(req) {
   return !!m && sameSecret(m[1], ownerToken);
 }
 app.use((req, res, next) => {
+  if (/^\/(overlay|owner)/i.test(req.path)) res.set('X-Robots-Tag', 'noindex');   // the stream's pictures and the sign-in page are not for search results
   // Express matches routes ignoring case and a trailing slash, so normalise the same way here
   const p = req.path.length > 1 ? req.path.toLowerCase().replace(/\/+$/, '') : req.path;
   if (OWNER_PAGES.has(p) && !isOwner(req)) return res.redirect(302, '/passages');
@@ -228,6 +229,12 @@ app.get('/api/waves', async (req, res) => {   // wave height, period and directi
   const w = await waves().catch(() => null);
   if (!w) return res.status(502).json({ error: 'no waves right now' });
   res.set('Cache-Control', 'public, max-age=600').json(w);
+});
+const { aurora } = require('./aurora');
+app.get('/api/aurora', async (req, res) => {   // how strong the northern lights are, for the 3D view
+  const a = await aurora().catch(() => null);
+  if (!a) return res.status(502).json({ error: 'no reading right now' });
+  res.set('Cache-Control', 'public, max-age=600').json(a);
 });
 app.get('/api/weather', async (req, res) => {
   const now = Date.now();
@@ -688,6 +695,19 @@ const alertsAnswer = ask => async (req, res) => {
 app.get('/api/alerts/key', alertsAnswer(a => a.key()));
 app.post('/api/alerts', alertsAnswer((a, req) => a.save(req.body, String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim())));
 app.post('/api/alerts/off', alertsAnswer((a, req) => a.off(req.body)));
+// ── For search engines (search.js): what they may read, and the list of pages with one for every ship ──
+const { robots, sitemap } = require('./search');
+let mapAnswer = { at: 0, body: null };
+app.get('/robots.txt', (req, res) => res.set('Cache-Control', 'public, max-age=3600').type('text/plain').send(robots(SITE_URL)));
+app.get('/sitemap.xml', async (req, res) => {
+  if (!mapAnswer.body || Date.now() - mapAnswer.at > 3600e3) {
+    let ships = null;
+    try { if (passingsCollection) ships = (await passingsCollection.aggregate([{ $group: { _id: { name: '$name', mmsi: '$mmsi' }, last: { $max: '$passedTime' } } }, { $limit: 5000 }]).toArray()).filter(r => r._id.name && !shouldHideVessel(r._id.mmsi, r._id.name)).map(r => ({ name: r._id.name, last: r.last })); }
+    catch (e) { console.error('sitemap failed:', e.message); }
+    if (ships) mapAnswer = { at: Date.now(), body: sitemap(SITE_URL, ships) }; else if (!mapAnswer.body) return res.type('application/xml').send(sitemap(SITE_URL, []));   // the pages alone until the database answers
+  }
+  res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send(mapAnswer.body);
+});
 app.get('/upcoming', (req, res) => res.sendFile(path.join(__dirname, 'upcoming.html')));
 
 // ── /site.js: shared by the public pages ──

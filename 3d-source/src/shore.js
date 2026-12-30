@@ -2,7 +2,7 @@
 // Lines from OpenStreetMap, widths and layout from the USGS aerial photo. The road carries on where the deck ends, in the same measure u.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lerp, lights, rng, smooth, thin } from './util.js';
+import { AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lerp, lights, rng, smooth, thin, wet } from './util.js';
 
 // [metres east, metres north of the middle of the bridge, height of the road, half its width]
 const S_LINE = [[-342, -3168.6, 9, 8.1], [-346, -3212, 8.7, 9], [-354, -3290, 7.8, 9.5], [-361, -3368, 7.5, 9.5], [-369, -3446, 7.9, 9.5], [-376, -3520, 9, 10], [-385, -3594, 10.8, 10], [-396, -3690, 14.2, 10], [-400, -3727, 15, 10], [-405, -3782, 15, 10], [-412, -3864, 13.2, 10], [-421, -3939, 13.2, 10], [-432, -4054, 14.3, 10], [-440, -4118, 12.2, 10], [-457, -4300, 9.6, 10], [-474, -4470, 7.4, 10], [-502, -4755, 9, 10]];
@@ -57,7 +57,7 @@ export function buildShore(small) {
       diffuseColor.rgb = mix(vec3(.23,.22,.2), diffuseColor.rgb, up); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9,.91,.92), uSnow * up * max(.8 * smoothstep(vA.x - 3., vA.x, ax), .5 * smoothstep(.35, .7, .6 * abs(fract(vR.x / 1.75) - .5) * 2. + .4 * rh(floor(vR * vec2(1.3, .12))))));`)
       .replace('#include <emissivemap_fragment>', `float lz = (fract(vR.y / 52.) - .5) * 52.; float pool = exp(-lz * lz / 210.); float roof = exp(-vA.y * vA.y / 130.);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .8) * (.08 + .4 * pool + 1.1 * roof + .35 * wide) * uLamp * .032 * mix(.12, 1., up);`); };
-  bounce(slab); const rm = new THREE.Mesh(rg, slab); rm.receiveShadow = true; g.add(rm);
+  wet(bounce(slab)); const rm = new THREE.Mesh(rg, slab); rm.receiveShadow = true; g.add(rm);
 
   // ── The causeway: a bank of broken rock, open at its small bridge ──
   const speck = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#8c8a84'; c.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { const x = R() * w, y = R() * h, r = 3 + R() * 9, v = 95 + R() * 120 | 0; for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) { c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28 + i, q = r * (.75 + .4 * ((i * 7 + k * 13) % 10) / 10); c.lineTo(x + dx + Math.cos(a) * q, y + dy + Math.sin(a) * q); } c.closePath(); c.fillStyle = `rgb(${v},${v - 3},${v - 9})`; c.fill(); c.strokeStyle = 'rgba(30,30,32,.55)'; c.lineWidth = 1.4; c.stroke(); } } }); speck.wrapS = speck.wrapT = THREE.RepeatWrapping;
