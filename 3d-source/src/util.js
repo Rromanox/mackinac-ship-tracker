@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { clamp, rng } from './rng.js';
+export { clamp, rng };
 // World frame, in metres: x = east, y = up from the lake surface, z = south. Origin: middle of the bridge's main span.
 export const ORIGIN = { lat: 45.81535, lon: -84.72794 };
 export const M_LAT = 111148.96, M_LON = 77742.2;   // replaced by geo/meta.json when it loads
@@ -10,7 +12,6 @@ export const FT = 0.3048, KN = 0.514444, MI = 1609.344;
 
 // Files that the page's head already asked for, before this program had loaded
 export const early = (u, o) => { const e = window.__early?.[u]; if (!e) return fetch(u, o); delete window.__early[u]; return e.catch(() => fetch(u, o)); };
-export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 // Long jobs are done in bites with a picture drawn in between, so that the view never stands still: long bites behind the loading screen, short ones after
 let due = 0, bite = 45;
 export const bites = ms => { bite = ms; };
@@ -18,7 +19,6 @@ export const late = () => performance.now() > due;
 export const rest = async () => { await new Promise(r => { let on = false; const go = () => { if (!on) { on = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); }); due = performance.now() + bite; };
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // Uniforms every shader patch shares
 export const U = { uBounce: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: 0 }, uPix: { value: 0.001 }, uSnow: { value: 0 }, uWet: { value: 0 }, uGreen: { value: 1 }, uFall: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } };

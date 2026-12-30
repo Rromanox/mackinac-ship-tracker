@@ -617,7 +617,7 @@
             const d = await past.get(name); if (!r.more || !d) return; const list = d.passes || [], pic = list.find(p => p.photo), p = el('p');
             if (!list.length) { p.textContent = 'No bridge pass on record for her yet.'; r.past.replaceChildren(p); return; }
             r.past.replaceChildren();
-            if (pic) { const i = el('img'); i.src = HTTP_SERVER_URL + pic.photo; i.alt = name + ' passing the Mackinac Bridge, ' + fmtDay.format(pic.at); i.onerror = () => i.remove(); r.past.append(i); }
+            if (pic) { const i = el('img'); i.src = HTTP_SERVER_URL + pic.photo + '?w=640'; i.alt = name + ' passing the Mackinac Bridge, ' + fmtDay.format(pic.at); i.onerror = () => i.remove(); r.past.append(i); }
             const a = el('a', null, list.length === 1 ? 'See that pass' : 'See all ' + list.length + (list.length >= 500 ? '+' : '') + ' passes'); a.href = '/passages?ship=' + encodeURIComponent(name);
             p.append('Last passed the bridge ' + fmtDay.format(list[0].at) + '. ', a); r.past.append(p);
         }
@@ -665,7 +665,7 @@
                 const p = (await (await fetch(`${HTTP_SERVER_URL}/api/passages`)).json()).passes[0], a = $('lastPass'); if (!p) return;
                 const t = el('span', null, 'Last to pass'); t.append(el('b', null, p.name), (p.direction === 'eastbound' ? 'Eastbound, ' : 'Westbound, ') + fmtDay.format(p.at));
                 a.href = '/passages?ship=' + encodeURIComponent(p.name); a.replaceChildren(t); a.classList.toggle('nopic', !p.photo); a.hidden = false;
-                if (p.photo) { const i = el('img'); i.src = HTTP_SERVER_URL + p.photo; i.alt = ''; i.onerror = () => { i.remove(); a.classList.add('nopic'); }; a.prepend(i); }
+                if (p.photo) { const i = el('img'); i.src = HTTP_SERVER_URL + p.photo + '?w=640'; i.alt = ''; i.onerror = () => { i.remove(); a.classList.add('nopic'); }; a.prepend(i); }
             } catch (e) { /* the list works without it */ }
         }
         function incrementAISCounter() { $('aisCount').textContent = ++aisMessageCount; }

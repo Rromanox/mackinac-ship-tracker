@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="/site.css">
 <style>
+  .wait .split, .wait .weeks, .wait .more { display:none; }   /* nothing below the heading until the numbers are in, so nothing moves */
   /* Three parts: the two directions as one full-width band, two weeks drawn hour by hour, and a light page with the regulars.
      A ship is always a hull pointing the way she went: gold to Lake Michigan, green to Lake Huron. */
   .head { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,34rem); gap:1rem 4rem; align-items:end; padding:clamp(2.25rem,3.6vw,4rem) var(--gut) 0; }
@@ -60,7 +61,7 @@
 <body>
 <header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
   <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic" aria-current="page">Traffic</a><a href="/map" data-short="Map">Live map</a><a href="/3d" data-short="3D view">3D view</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
-<main>
+<main class="wait">
   <div class="head"><h1>Straits Traffic Report</h1>
     <p class="soft">Every freighter that crossed under the Mackinac Bridge, counted by day. Times are local (Eastern). Pick a day to see the ships. Pictures and the full history by month are on <a href="/passages">Ships Under the Bridge</a>.</p></div>
   <p class="sum" id="sum">Loading…</p>
@@ -102,7 +103,7 @@ const photos = new Map(), key = (n, at) => n + '|' + at, months = new Set();
 const picOf = v => photos.get(key(v.name, v.at));
 async function loadPhotos(days) {
   const want = [...new Set(days.map(d => d.date.slice(0, 7)))], now = fYmd.format(Date.now()).slice(0, 7);
-  await Promise.all(want.filter(m => m === now || !months.has(m)).map(async m => { try { const r = await fetch(HTTP_BASE + '/api/passages?month=' + m); if (!r.ok) return; ((await r.json()).passes || []).forEach(p => { if (p.photo) photos.set(key(p.name, p.at), HTTP_BASE + p.photo); }); months.add(m); } catch (e) { /* the page works without pictures */ } }));
+  await Promise.all(want.filter(m => m === now || !months.has(m)).map(async m => { try { const r = await fetch(HTTP_BASE + '/api/passages?month=' + m); if (!r.ok) return; ((await r.json()).passes || []).forEach(p => { if (p.photo) photos.set(key(p.name, p.at), HTTP_BASE + p.photo + '?w=640'); }); months.add(m); } catch (e) { /* the page works without pictures */ } }));
 }
 function pic(v) { const src = picOf(v); if (!src) return null; const i = el('img', 'pic'); i.src = src; i.loading = 'lazy'; i.alt = v.name + ' passing the Mackinac Bridge'; i.onerror = () => i.remove(); return i; }
 
@@ -137,6 +138,7 @@ function render() {
   const d = data, t = d.today || { total: 0 }, tot = d.totals || {}, days = d.days || [], sum = $('sum'), B = s => el('b', null, s), today = fYmd.format(Date.now());
   sum.replaceChildren(...(t.total ? [B(plural(t.total, 'ship') + ' today'), ', ' + t.eastbound + ' eastbound and ' + t.westbound + ' westbound. '] : [B('No crossings yet today.'), ' ']),
     ...(tot.crossings ? [B(plural(tot.crossings, 'crossing')), ' across ' + plural(tot.days || 0, 'day'), ...(tot.busiestDay ? [', the busiest ', B(longDay(tot.busiestDay.date)), ' with ' + tot.busiestDay.total + '.'] : ['.'])] : []));
+  document.querySelector('main').classList.remove('wait');
   const box = $('days'); $('weeks').classList.toggle('none', !days.length); if (!days.length) { ['split', 'clockBox', 'regBox'].forEach(i => $(i).hidden = true); box.replaceChildren(el('p', 'empty', 'No crossings logged yet. They appear here as freighters pass the bridge.')); return; }
   if (!open) { open = {}; open[days[0].date] = true; }
   const W = days.reduce((s, x) => s + x.westbound, 0), E = days.reduce((s, x) => s + x.eastbound, 0); $('wAll').textContent = W; $('eAll').textContent = E; [['wFleet', W, 'west'], ['eFleet', E, 'east']].forEach(([id, n, c]) => $(id).style.setProperty('--rows', Math.max(6, Math.ceil(n / 9))) || $(id).replaceChildren(...Array.from({ length: n }, () => { const s = el('i', 'hull ' + c); s.innerHTML = HULL; return s; }))); $('split').children[0].style.setProperty('--n', W || .01); $('split').children[2].style.setProperty('--n', E || .01); $('split').hidden = false;
@@ -174,8 +176,8 @@ let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(lan
 
 async function load() {
   try {
-    const d = await (await fetch(HTTP_BASE + '/api/traffic?days=14')).json(), now = JSON.stringify(d); if (!d.days) throw 0;
-    if (now !== seen) { data = d; seen = now; await loadPhotos(d.days); render(); }
+    const early = data ? null : loadPhotos([Date.now(), Date.now() - 13 * 864e5].map(t => ({ date: fYmd.format(t) }))), d = await (await fetch(HTTP_BASE + '/api/traffic?days=14')).json(), now = JSON.stringify(d); if (!d.days) throw 0;
+    if (now !== seen) { data = d; seen = now; if (early) await early; if (!early || d.days.some(x => !months.has(x.date.slice(0, 7)))) await loadPhotos(d.days); render(); }
     else { const h = hourOf(Date.now()) / .24 + '%'; document.querySelectorAll('.line .now, .line .later').forEach(n => n.style.left = h); if (data.days[0] && document.querySelector('.date')?.textContent.startsWith('Today') !== (data.days[0].date === fYmd.format(Date.now()))) render(); }
   } catch (e) { if ($('sum').textContent === 'Loading…') $('sum').textContent = 'Could not load the crossings right now. Trying again in a minute.'; }
 }

@@ -515,7 +515,7 @@ async function prunePhotos() {
     const drop = [];   // just enough of the oldest to get back under the budget
     for (const o of oldest) { if (photoBytesTotal <= PHOTO_BUDGET_BYTES) break; drop.push(o._id); photoBytesTotal -= o.bytes || 0; }
     await passPhotosCollection.deleteMany({ _id: { $in: drop } });
-    await passingsCollection.updateMany({ photoId: { $in: drop } }, { $unset: { photoId: '' } });
+    await passingsCollection.updateMany({ photoId: { $in: drop } }, { $unset: { photoId: '' } }); passesChanged();
     console.log('📷 Dropped ' + drop.length + ' oldest pass pictures to stay under the photo budget');
   }
 }
@@ -537,7 +537,7 @@ app.post('/api/passages/photo', async (req, res) => {
     const pass = cands.sort((x, y) => Math.abs(x.passedTime - at) - Math.abs(y.passedTime - at))[0];
     if (pass.photoId) return res.json({ ok: true, already: true });
     const ins = await passPhotosCollection.insertOne({ passingId: pass._id, takenAt: new Date(), bytes: jpeg.length, jpeg });
-    await passingsCollection.updateOne({ _id: pass._id }, { $set: { photoId: ins.insertedId } });
+    await passingsCollection.updateOne({ _id: pass._id }, { $set: { photoId: ins.insertedId } }); passesChanged();
     if (photoBytesTotal != null) photoBytesTotal += jpeg.length;
     prunePhotos().catch(e => console.error('📷 prune failed:', e.message));
     console.log('📷 Pass picture saved: ' + pass.name + ' (' + Math.round(jpeg.length / 1024) + ' KB)');
@@ -548,12 +548,16 @@ app.post('/api/passages/photo', async (req, res) => {
   }
 });
 
-app.get('/api/passages/photo/:id', async (req, res) => {
+const thumbs = require('./thumbs');
+async function passPhoto(id) {
+  const doc = passPhotosCollection && await passPhotosCollection.findOne({ _id: new ObjectId(id) }); if (!doc) return null;
+  return Buffer.isBuffer(doc.jpeg) ? doc.jpeg : Buffer.from(doc.jpeg.value());   // Mongo hands back a BSON Binary
+}
+app.get('/api/passages/photo/:id', async (req, res) => {   // ?w=640 asks for the small copy
   try {
-    const doc = passPhotosCollection && await passPhotosCollection.findOne({ _id: new ObjectId(req.params.id) });
-    if (!doc) return res.status(404).end();
-    const jpeg = Buffer.isBuffer(doc.jpeg) ? doc.jpeg : Buffer.from(doc.jpeg.value());   // Mongo hands back a BSON Binary
-    res.set('Cache-Control', 'public, max-age=2592000, immutable').type('image/jpeg').send(jpeg);
+    const id = req.params.id, want = req.query.w === String(thumbs.WIDTH), little = want ? await thumbs.small(id, () => passPhoto(id)) : null, jpeg = little || await passPhoto(id);
+    if (!jpeg) return res.status(404).end();
+    res.set('Cache-Control', want && !little ? 'public, max-age=3600' : 'public, max-age=2592000, immutable').type('image/jpeg').send(jpeg);
   } catch (e) { res.status(404).end(); }
 });
 
@@ -616,49 +620,65 @@ app.get('/api/history', async (req, res) => {
     res.status(500).json({ error: 'could not read the last day' });
   }
 });
+// The answers are remembered: for a minute as they are, and for an hour more they are sent at once while a fresh one is worked out.
+// A new pass or picture clears them (passesChanged), so nothing new ever waits
+const passAnswers = new Map();
+function passesChanged() { passAnswers.clear(); }
+function passagesAnswer(ship, asked) {
+  const key = ship ? 's' + ship.replace(/[^A-Za-z0-9]/g, '').toLowerCase() + '|' + ship : 'm' + asked, have = passAnswers.get(key), age = have ? Date.now() - have.at : Infinity;
+  if (have && (age < 60e3 || have.busy)) return have.body;
+  const fresh = readPassages(ship, asked), e = { at: Date.now(), busy: true, body: have && age < 3660e3 ? have.body : fresh };
+  passAnswers.set(key, e); if (passAnswers.size > 60) passAnswers.delete(passAnswers.keys().next().value);
+  fresh.then(() => { e.body = fresh; e.busy = false; }, () => { if (passAnswers.get(key) === e) passAnswers.delete(key); });
+  return e.body;
+}
+setInterval(() => { if (passingsCollection) for (const m of ['', etDateParts(new Date()).ymd.slice(0, 7)]) Promise.resolve(passagesAnswer('', m)).catch(() => {}); }, 5 * 60e3).unref();   // the list everybody opens stays ready
+async function readPassages(ship, asked) {
+  const months = await passageMonths();
+  let rows, month = null;
+  if (ship) {
+    // Loose match, so "CLYDE S VANENKEVORT" finds "CLYDE S. VANENKEVORT"
+    const letters = ship.replace(/[^A-Za-z0-9]/g, '');
+    if (!letters) return null;
+    const rx = new RegExp('^[^A-Za-z0-9]*' + letters.split('').join('[^A-Za-z0-9]*') + '[^A-Za-z0-9]*$', 'i');
+    rows = await passingsCollection.find({ name: rx }).sort({ passedTime: -1 }).limit(500).toArray();
+  } else {
+    month = asked || (months[0] ? months[0].month : etDateParts(new Date()).ymd.slice(0, 7));
+    const [y, m] = month.split('-').map(Number);
+    // Wide UTC window, then keep the passes that fall in the month on Straits (Eastern) time
+    rows = await passingsCollection.find({ passedTime: { $gte: new Date(Date.UTC(y, m - 1, 1) - 864e5), $lt: new Date(Date.UTC(y, m, 1) + 864e5) } })
+      .sort({ passedTime: -1 }).limit(3000).toArray();
+    rows = rows.filter(r => etDateParts(new Date(r.passedTime)).ymd.slice(0, 7) === month);
+  }
+  const passes = rows.map(passOut);
+  const byShip = {}, byDay = {};
+  passes.forEach(p => {
+    byShip[p.name] = (byShip[p.name] || 0) + 1;
+    const d = etDateParts(new Date(p.at)).ymd; byDay[d] = (byDay[d] || 0) + 1;
+  });
+  const busiest = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
+  return JSON.stringify({
+    months, month, ship: ship || null,
+    summary: {
+      passes: passes.length,
+      eastbound: passes.filter(p => p.direction === 'eastbound').length,
+      westbound: passes.filter(p => p.direction === 'westbound').length,
+      ships: Object.keys(byShip).length,
+      photos: passes.filter(p => p.photo).length,
+      busiestDay: busiest ? { date: busiest[0], passes: busiest[1] } : null,
+      topShips: Object.entries(byShip).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(([name, n]) => ({ name, passes: n }))
+    },
+    passes
+  });
+}
 app.get('/api/passages', async (req, res) => {
   if (!passingsCollection) {
     return res.json({ months: [], month: null, passes: recentPassingsMemory.map(passOut), note: 'database offline: recent passes only' });
   }
   try {
-    const months = await passageMonths();
-    const ship = String(req.query.ship || '').trim().slice(0, 60);
-    let rows, month = null;
-    if (ship) {
-      // Loose match, so "CLYDE S VANENKEVORT" finds "CLYDE S. VANENKEVORT"
-      const letters = ship.replace(/[^A-Za-z0-9]/g, '');
-      if (!letters) return res.status(400).json({ error: 'ship name needed' });
-      const rx = new RegExp('^[^A-Za-z0-9]*' + letters.split('').join('[^A-Za-z0-9]*') + '[^A-Za-z0-9]*$', 'i');
-      rows = await passingsCollection.find({ name: rx }).sort({ passedTime: -1 }).limit(500).toArray();
-    } else {
-      month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : (months[0] ? months[0].month : etDateParts(new Date()).ymd.slice(0, 7));
-      const [y, m] = month.split('-').map(Number);
-      // Wide UTC window, then keep the passes that fall in the month on Straits (Eastern) time
-      rows = await passingsCollection.find({ passedTime: { $gte: new Date(Date.UTC(y, m - 1, 1) - 864e5), $lt: new Date(Date.UTC(y, m, 1) + 864e5) } })
-        .sort({ passedTime: -1 }).limit(3000).toArray();
-      rows = rows.filter(r => etDateParts(new Date(r.passedTime)).ymd.slice(0, 7) === month);
-    }
-    const passes = rows.map(passOut);
-    const byShip = {}, byDay = {};
-    passes.forEach(p => {
-      byShip[p.name] = (byShip[p.name] || 0) + 1;
-      const d = etDateParts(new Date(p.at)).ymd; byDay[d] = (byDay[d] || 0) + 1;
-    });
-    const busiest = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
-    res.set('Cache-Control', 'public, max-age=60');
-    res.json({
-      months, month, ship: ship || null,
-      summary: {
-        passes: passes.length,
-        eastbound: passes.filter(p => p.direction === 'eastbound').length,
-        westbound: passes.filter(p => p.direction === 'westbound').length,
-        ships: Object.keys(byShip).length,
-        photos: passes.filter(p => p.photo).length,
-        busiestDay: busiest ? { date: busiest[0], passes: busiest[1] } : null,
-        topShips: Object.entries(byShip).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(([name, n]) => ({ name, passes: n }))
-      },
-      passes
-    });
+    const body = await passagesAnswer(String(req.query.ship || '').trim().slice(0, 60), /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : '');
+    if (!body) return res.status(400).json({ error: 'ship name needed' });
+    res.set('Cache-Control', 'public, max-age=60').type('application/json').send(body);
   } catch (e) {
     console.error('passages failed:', e.message);
     res.status(500).json({ error: 'could not read passages' });
@@ -1522,7 +1542,7 @@ async function recordPassing(mmsi, name, direction) {
   if (recentPassingsMemory.length > 20) recentPassingsMemory.pop();
   console.log(`🌉 PASSED THE BRIDGE: ${name} (${mmsi}) ${direction} at ${rec.passedTime.toISOString()}`);
   if (passingsCollection) {
-    const ins = await passingsCollection.insertOne({ ...rec });
+    const ins = await passingsCollection.insertOne({ ...rec }); passageMonthsCache.at = 0; passesChanged();
     passTracks.begin(ins.insertedId, rec, info.dimension);
   }
   // Push to connected banners so they can update without waiting for the next poll

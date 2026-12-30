@@ -4,20 +4,13 @@ import * as THREE from 'three';
 import { AXIS, U, clamp, lerp, rng, smooth } from './util.js';
 import { Sea, calmBy } from './sea.js';
 import { Spray } from './spray.js';
+import { slopes } from './slopes.js';
 
-function slopes(size = 512) {   // tileable wave slopes: a sum of sines on whole wave numbers
-  const r = rng(11), d = new Float32Array(size * size * 4), w = []; let vx = 0;
-  for (let i = 0; i < 90; i++) { const k = 2 + Math.floor(r() ** 1.7 * 46), a = (r() + r() + r() - 1.5) * 1.5, x = Math.round(k * Math.cos(a)), y = Math.round(k * Math.sin(a)); const m = Math.hypot(x, y) || 1; w.push([x, y, r() * 6.283, 1 / m ** 1.25]); }
-  const T = new Float32Array(size); for (let i = 0; i < size; i++) T[i] = Math.cos(i / size * 6.283185);
-  const hx = new Float32Array(size * size), hy = new Float32Array(size * size);
-  for (const [kx, ky, ph, amp] of w) { const off = Math.round(ph / 6.283185 * size); for (let j = 0; j < size; j++) { const b = ky * j + off; for (let i = 0; i < size; i++) { const c = T[(((kx * i + b) % size) + size) % size] * amp; hx[j * size + i] += c * kx; hy[j * size + i] += c * ky; } } }
-  for (let i = 0; i < hx.length; i++) vx += hx[i] ** 2 + hy[i] ** 2; vx = Math.sqrt(vx / hx.length / 2);
-  for (let i = 0; i < hx.length; i++) { d[i * 4] = hx[i] / vx; d[i * 4 + 1] = hy[i] / vx; d[i * 4 + 3] = 1; }
-  { // third channel: foam, a lace of bubbles (bright where two cells meet), in two sizes
-    for (const [C, share] of [[34, .62], [83, .38]]) { const px = new Float32Array(C * C), py = new Float32Array(C * C); for (let i = 0; i < C * C; i++) { px[i] = r(); py[i] = r(); }
-      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const x = i / size * C, y = j / size * C, cx = x | 0, cy = y | 0; let a = 9, b = 9; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const q = ((cy + v + C) % C) * C + (cx + u + C) % C, dx = cx + u + px[q] - x, dy = cy + v + py[q] - y, e = dx * dx + dy * dy; if (e < a) { b = a; a = e; } else if (e < b) b = e; } d[(j * size + i) * 4 + 2] += share * clamp(1 - (Math.sqrt(b) - Math.sqrt(a)) * 1.7); } } }
-  const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
-  const t = new THREE.DataTexture(h, size, size, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+// Half a second of sums (longer on a phone): worked out beside the page while the land loads, or here if the browser has no workers
+let slopeData = null;
+export const slopesReady = new Promise((done, no) => { const w = new Worker(new URL('./slopes.worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => { slopeData = e.data; w.terminate(); done(); }; w.onerror = no; setTimeout(no, 8000); }).catch(() => {}).then(() => { slopeData ??= slopes(); });
+function slopeMap(size = 512) {
+  const t = new THREE.DataTexture(slopeData, size, size, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
 export class Water {
@@ -27,7 +20,7 @@ export class Water {
     // Two copies squeezed 8× and 64× top to bottom only: rough water smears reflections vertically, so far lamps become smooth columns instead of sparkle
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, depthBuffer: false }; this.v8 = new THREE.WebGLRenderTarget(size, size / 8 | 0, o); this.v64 = new THREE.WebGLRenderTarget(size / 2 | 0, size / 64 | 0, o);
     this.sq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null }, h: { value: 1 }, m: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; uniform float h, m; varying vec2 v; void main(){ vec3 c = vec3(0.); for (int i = 0; i < 8; i++) c += min(textureLod(t, v + vec2(0., (float(i) - 3.5) / h), 0.).rgb, vec3(m)); gl_FragColor = vec4(c / 8., 1.); }' })); this.sq.frustumCulled = false; this.sqS = new THREE.Scene(); this.sqS.add(this.sq);
-    this.u = { uRefl: { value: this.rt.texture }, uR8: { value: this.v8.texture }, uR64: { value: this.v64.texture }, uRH: { value: size }, uVP: { value: new THREE.Matrix4() }, uSl: { value: slopes() }, uTime: U.uTime, uWind: { value: 8 }, uDir: { value: new THREE.Vector2(1, 0) }, uF: { value: new THREE.Vector2(1, 1) },
+    this.u = { uRefl: { value: this.rt.texture }, uR8: { value: this.v8.texture }, uR64: { value: this.v64.texture }, uRH: { value: size }, uVP: { value: new THREE.Matrix4() }, uSl: { value: slopeMap() }, uTime: U.uTime, uWind: { value: 8 }, uDir: { value: new THREE.Vector2(1, 0) }, uF: { value: new THREE.Vector2(1, 1) },
       uSunL: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uE: { value: new THREE.Color() }, uFoamE: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uH: { value: land.nearTex }, uHB: { value: land.nearBox }, uHF: { value: land.farTex }, uHFB: { value: land.farBox }, uMaxR: { value: 100 }, uFrame: { value: 0 }, uSea: { value: new THREE.Vector4(1, 0, .1, 0) },   // the real waves: which way they run (x, z), how steep they are on average, height in metres
       uWv: { value: Array.from({ length: NW }, () => new THREE.Vector4(.1, 0, 0, 0)) }, uGrid: { value: new THREE.Vector4(0, Math.PI, 3, 3500) }, uGap: { value: new THREE.Vector2(.02, .02) }, uCap: { value: new THREE.Vector2(9, 0) }, uRain: { value: 0 },
       uPier: { value: [-1, 1].flatMap(t => [-1, 1].map(x => { const u = -t * 579.12, c = Math.cos(-AXIS), q = Math.sin(-AXIS); return new THREE.Vector2(x * 12.7 * c + u * q, -x * 12.7 * q + u * c); })) },

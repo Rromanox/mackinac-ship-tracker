@@ -241,7 +241,7 @@ function calendar(d) {
   for (let day = 1; day <= days; day++) {
     const ymd = d.month + '-' + String(day).padStart(2, '0'), list = by[ymd] || [], n = list.length, e = list.filter(p => p.direction === 'eastbound').length, noon = new Date(ymd + 'T12:00:00Z'), pic = list.filter(p => p.photo).sort((a, b) => midday(a) - midday(b))[0];
     const b = el('button', 'd' + (ymd === state.day ? ' on' : '') + (n ? '' : ' none') + (ymd === todayYmd ? ' today' : '')); b.type = 'button'; if (day === 1) b.style.gridColumnStart = first + 1;
-    if (pic && pictures) { const i = el('img'); i.loading = 'lazy'; i.alt = ''; i.src = pic.photo; i.onerror = () => i.remove(); b.append(i); }
+    if (pic && pictures) { const i = el('img'); i.loading = 'lazy'; i.alt = ''; i.src = small(pic.photo); i.onerror = () => i.remove(); b.append(i); }
     b.append(el('b', null, day)); if (n && n === most && most > 1) b.append(el('em', null, 'Busiest')); else if (ymd === todayYmd) b.append(el('em', null, 'Today'));
     if (n) { const c = el('span', 'n'); [['w', n - e], ['e', e]].forEach(([k, v]) => { if (v) { const x = el('i', k); x.innerHTML = HULL; x.append(v); c.append(x); } }); b.append(c); }
     b.setAttribute('aria-label', fmtDay.format(noon) + ': ' + n + (n === 1 ? ' ship' : ' ships') + (n ? ', ' + e + ' eastbound, ' + (n - e) + ' westbound' : ''));
@@ -270,7 +270,7 @@ function render(d) {
   $('often').replaceChildren();
   if (!d.ship && top.length) {
     const list = el('div', 'often'); $('often').append(el('h3', null, 'Most frequent this month'), list);
-    top.slice(0, 6).forEach(x => { const b = el('button'), pic = all.filter(p => p.name === x.name && p.photo).sort((a, c) => midday(a) - midday(c))[0]; b.type = 'button'; if (pic) { const i = el('img'); i.loading = 'lazy'; i.alt = ''; i.src = pic.photo; i.onerror = () => i.remove(); b.append(i); } b.append(el('span', null, x.name), el('b', null, x.passes + ' passes')); b.onclick = () => go({ ship: x.name }); list.append(b); });
+    top.slice(0, 6).forEach(x => { const b = el('button'), pic = all.filter(p => p.name === x.name && p.photo).sort((a, c) => midday(a) - midday(c))[0]; b.type = 'button'; if (pic) { const i = el('img'); i.loading = 'lazy'; i.alt = ''; i.src = small(pic.photo); i.onerror = () => i.remove(); b.append(i); } b.append(el('span', null, x.name), el('b', null, x.passes + ' passes')); b.onclick = () => go({ ship: x.name }); list.append(b); });
   }
   let passes = all;
   // Members can watch these passes on YouTube
@@ -316,7 +316,7 @@ function render(d) {
     const sec = el('section', 'day');
     if (!(state.day && !d.ship)) { const h = el('h2', null, d.ship ? monthName(day.key) : fmtDay.format(day.at)); h.append(el('span', null, d.ship ? day.list.length + (day.list.length === 1 ? ' pass' : ' passes') : ships(day.list.length))); sec.append(h); }
     const grid = el('div', 'grid');
-    day.list.forEach((p, j) => { const c = passCard(p, !!d.ship); if (!i && !j && p.photo) c.classList.add('lead'); grid.append(c); });
+    day.list.forEach((p, j) => { const c = passCard(p, !!d.ship); if (!i && !j && p.photo) { c.classList.add('lead'); c.querySelector('.pic img').src = p.photo; } grid.append(c); });
     sec.append(grid); v.append(sec);
   });
   if (open < days.length) {
@@ -327,13 +327,14 @@ function render(d) {
 }
 let jumped = false;
 
+const small = photo => photo + '?w=640';   // thumbnails get the small copy; the big first picture and the enlarged ones the full one
 function passCard(p, onShipPage) {
   const c = el('article', 'pass' + (onShipPage && p.at === state.pass ? ' shared' : ''));
   const east = p.direction === 'eastbound';
   const when = fmtTime.format(p.at);
   if (p.photo) {
     const b = el('button', 'pic'); b.type = 'button'; b.setAttribute('aria-label', 'Enlarge the picture of ' + p.name);
-    const img = el('img'); img.src = p.photo; img.loading = 'lazy'; img.alt = p.name + ' passing the Mackinac Bridge';
+    const img = el('img'); img.src = small(p.photo); img.loading = 'lazy'; img.alt = p.name + ' passing the Mackinac Bridge';
     img.onerror = () => { b.remove(); c.classList.remove('lead'); };
     b.append(img);
     b.onclick = () => openLb(p.photo, p.name + ', ' + (east ? 'eastbound' : 'westbound') + ', ' + fmtDayYear.format(p.at) + ', ' + when + wxText(p.weather, '. '));
@@ -390,7 +391,7 @@ async function loadLive() {
 function showLast(p, before) {
   const east = p.direction === 'eastbound', a = el('a', 'who', p.name); a.href = '/passages?ship=' + encodeURIComponent(p.name); a.onclick = e => { e.preventDefault(); go({ ship: p.name }); };
   const line = el('p'); line.append(el('b', east ? 'e' : 'w', east ? '→ Eastbound' : '← Westbound'), ', ' + fmtDay.format(p.at) + ', ' + fmtTime.format(p.at)); $('lastShip').replaceChildren(a, line);
-  if (p.photo) { const i = el('img'); i.src = p.photo; i.alt = p.name + ' passing the Mackinac Bridge'; i.onerror = () => i.remove(); $('lastShip').append(i); }
+  if (p.photo) { const i = el('img'); i.src = small(p.photo); i.alt = p.name + ' passing the Mackinac Bridge'; i.onerror = () => i.remove(); $('lastShip').append(i); }
   $('earlier').replaceChildren(el('h3', null, 'Before that'), ...before.map(q => { const b = el('a'); b.href = '/passages?ship=' + encodeURIComponent(q.name); b.onclick = e => { e.preventDefault(); go({ ship: q.name }); }; b.append(el('b', null, q.name), el('span', q.direction === 'eastbound' ? 'e' : 'w', q.direction === 'eastbound' ? '→ Eastbound' : '← Westbound'), ', ' + fmtTime.format(q.at) + (fmtYmd.format(q.at) === fmtYmd.format(p.at) ? '' : ', ' + fmtDay.format(q.at))); return b; }));
   $('earlier').hidden = !before.length; $('lastBox').hidden = false;
 }

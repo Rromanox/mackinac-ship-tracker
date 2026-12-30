@@ -18,6 +18,16 @@ async function bakedAir() {
   return { transmittanceTexture: take(256, 64, 1), irradianceTexture: take(64, 16, 1), scatteringTexture: take(256, 64, 16) };
 }
 
+// The programs that work the sky out, handed to the graphics driver all at once and waited for without blocking the page.
+// The generator would ask for them one by one and stand still for each. Same source and defines, so it picks these up
+async function skyPrograms(gen, renderer) {
+  const log = gen.type === THREE.HalfFloatType ? { TRANSMITTANCE_PRECISION_LOG: '1' } : {}, scene = new THREE.Scene(), cam = new THREE.Camera(), plane = new THREE.PlaneGeometry(2, 2), all = [];
+  for (const [m, extra, outs] of [['transmittance', {}, []], ...(gen.type === THREE.HalfFloatType ? [['transmittance', log, []]] : []), ['directIrradiance', log, ['deltaIrradiance', 'irradiance']], ['singleScattering', log, ['deltaRayleigh', 'deltaMie', 'scattering']],
+    ['scatteringDensity', log, []], ['indirectIrradiance', {}, ['deltaIrradiance', 'irradiance']], ['multipleScattering', log, ['deltaMultipleScattering', 'scattering']]]) for (const o of outs.length ? outs : [null]) {
+    const from = gen[m + 'Material'], c = new THREE.RawShaderMaterial({ glslVersion: from.glslVersion, vertexShader: from.vertexShader, fragmentShader: from.fragmentShader, uniforms: from.uniforms, defines: { ...from.defines, ...(o ? { OUTPUT: o } : {}), ...extra }, blending: THREE.NoBlending }); all.push(c); scene.add(new THREE.Mesh(plane, c)); }
+  await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 6000))]); return () => { all.forEach(c => c.dispose()); plane.dispose(); };
+}
+
 class FogEffect extends Effect {   // haze, snow and fog between the camera and things; the horizon goes with them
   constructor(camera) {
     super('StraitsFog', `uniform vec3 uFogC; uniform vec3 uWB; uniform float uDens; uniform float uBank; uniform float uTop; uniform float uTime; uniform mat4 uInvP; uniform mat4 uInvV; uniform vec3 uCam; uniform float uRain;
@@ -58,7 +68,7 @@ export class Environment {
   }
   async load() {
     let t = window.__small ? await bakedAir().catch(e => console.warn('sky file', e)) : null;
-    if (!t) { const gen = new PrecomputedTexturesGenerator(this.renderer, { higherOrderScattering: !window.__small }); await gen.update(); t = gen.textures; this.gen = gen; }
+    if (!t) { const gen = new PrecomputedTexturesGenerator(this.renderer, { higherOrderScattering: !window.__small }), ready = await skyPrograms(gen, this.renderer).catch(() => null); await gen.update(); ready?.(); t = gen.textures; this.gen = gen; }
     Object.assign(this.skyMat, t); Object.assign(this.aerial, t); this.sun.transmittanceTexture = t.transmittanceTexture; this.sky.irradianceTexture = t.irradianceTexture; this.lut = t;
   }
   async starfield() {
