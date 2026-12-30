@@ -91,6 +91,9 @@ class PassTracks {
     await this.passings.updateMany({ _id: { $in: old.map(o => o.passingId) } }, { $unset: { track: '' } });
   }
 
+  // The tracks of every pass since a moment, for ship-history.js
+  async since(t) { return this.tracks ? this.tracks.find({ at: { $gte: new Date(t) } }).limit(200).toArray() : []; }
+
   // What a public page gets: her path only, no ID number
   async read(name, at) {
     if (!this.tracks) return null;

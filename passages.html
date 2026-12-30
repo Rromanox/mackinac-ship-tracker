@@ -55,10 +55,13 @@
   .key { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1.6rem; color:var(--soft); margin-top:.9rem; } .key span { display:flex; align-items:center; gap:.5rem; } .key i { width:.85rem; height:.85rem; } .key label { display:flex; align-items:center; gap:.6rem; margin-left:auto; } .key input { width:auto; min-height:2.6rem; }
   #often h3 { margin:0 0 .15rem; font-size:1rem; line-height:1.5; } #often .often { display:grid; gap:.4rem; } #often button { position:relative; overflow:hidden; display:flex; align-items:flex-end; justify-content:space-between; gap:.8rem; width:100%; aspect-ratio:16/5.4; border:0; border-radius:5px; padding:.6rem .8rem .5rem; background:#14405a; color:#fff; text-align:left; } #often img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 62%; transition:transform .5s var(--ease); } #often button:hover img { transform:scale(1.05); } #often button::after { content:''; position:absolute; inset:0; background:linear-gradient(transparent,rgba(5,26,40,.86)); } #often span, #often b { position:relative; z-index:1; } #often span { font:800 1.55rem/1 var(--sign); overflow-wrap:anywhere; } #often b { color:#fff; font-weight:600; white-space:nowrap; }
   #view .often button { display:flex; justify-content:space-between; align-items:baseline; gap:.8rem; width:100%; background:none; border:0; min-height:2.35rem; padding:.2rem 0 0; text-align:left; } #view .often button span { font:800 1.25rem/1.05 var(--sign); overflow-wrap:anywhere; } #view .often button:hover span { text-decoration:underline; text-underline-offset:3px; } #view .often b, #view .often small { color:var(--soft); font-weight:600; font-size:1rem; white-space:nowrap; } #view .often { max-width:34rem; margin-top:1rem; }
-  .day { margin-top:3.75rem; } .day h2 { display:flex; flex-wrap:wrap; gap:.3rem 1rem; align-items:baseline; padding-bottom:1.2rem; font-size:clamp(1.9rem,1.3rem + 1.4vw,2.9rem); } .day h2 span { color:var(--soft); font:400 1.1rem/1 Overpass,sans-serif; } .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,17.5rem),1fr)); gap:2.25rem 1.4rem; }
+  .picked { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.8rem 2rem; margin-top:3rem; padding-top:1.4rem; border-top:.5rem solid #071e2d; } .picked:focus { outline:0; border-radius:0; } .picked + .day { margin-top:1.6rem; } .picked h2 { padding:0 !important; }
+  .day { margin-top:3.75rem; } .day h2, .picked h2 { display:flex; flex-wrap:wrap; gap:.3rem 1rem; align-items:baseline; padding-bottom:1.2rem; font-size:clamp(1.9rem,1.3rem + 1.4vw,2.9rem); } .day h2 span, .picked h2 span { color:var(--soft); font:400 1.1rem/1 Overpass,sans-serif; } .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,17.5rem),1fr)); gap:2.25rem 1.4rem; }
   .pass { display:flex; flex-direction:column; min-width:0; } .pic { display:block; width:100%; aspect-ratio:16/9; padding:0; border:0; background:var(--raise); cursor:zoom-in; overflow:hidden; border-radius:5px; } .pic img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .5s var(--ease); } .pic:hover img { transform:scale(1.025); } .pass.lead { grid-column:span 2; grid-row:span 2; } .lead .pic { flex:1; aspect-ratio:auto; min-height:20rem; }
   .name { background:none; border:0; padding:0; font:800 1.65rem/.98 var(--sign); text-align:left; margin-top:.8rem; display:block; overflow-wrap:anywhere; } .lead .name { font-size:clamp(2.2rem,1.5rem + 1.8vw,3.4rem); } button.name:hover { text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:2px; } .meta { margin-top:.25rem; } .meta b { font-weight:600; } .wx { color:var(--soft); font-size:.95rem; } .pass:not(:has(.pic)) { border-top:2px solid var(--line); } .pass:not(:has(.pic)) .name { margin-top:.7rem; }
   .ship-acts { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1.3rem; } .pass.shared { outline:4px solid #f6c24f; outline-offset:.6rem; border-radius:4px; } .older { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.15rem; width:100%; min-height:4rem; margin-top:2.5rem; background:#071e2d; color:#fff; font-weight:800; } .older:hover { background:#14405a; color:#fff; } .older small { font-weight:400; color:#b4cad5; font-size:.95rem; }
+  .to-live { position:fixed; z-index:15; left:max(.4rem,calc((var(--gut) - 2.75rem)/2)); bottom:1.4rem; width:2.75rem; height:2.75rem; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:#071e2d; color:#fff; box-shadow:0 0 0 2px rgba(242,247,248,.85), 0 .4rem 1.2rem rgba(3,16,25,.4); transition:background-color .15s ease; } .to-live:hover { background:#14405a; } .to-live svg { width:1.35rem; height:1.35rem; } .to-live::after { content:''; position:absolute; right:-.05rem; top:-.05rem; width:.75rem; height:.75rem; border-radius:50%; background:#e3261b; box-shadow:0 0 0 2px #f2f7f8; }
+  @media (max-width:768px) { .to-live { left:auto; right:.8rem; bottom:calc(var(--tab) + .9rem); } }
   .lb { position:fixed; inset:0; background:rgba(3,16,25,.95); color:#f2f7f8; display:none; align-items:center; justify-content:center; flex-direction:column; gap:1rem; padding:1rem; z-index:30; cursor:zoom-out; } .lb.on { display:flex; } .lb img { width:min(100%,(100svh - 8rem)*16/9); border-radius:4px; } .lb div { text-align:center; } .lb button { position:absolute; top:1rem; right:1rem; }
   @media (max-width:1150px) { .tools { grid-template-columns:minmax(0,1fr); } #often { margin-top:2.25rem; } #often .often { grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr)); } }
   @media (max-width:900px) { .film::after { background:linear-gradient(rgba(5,26,40,.74),rgba(5,26,40,.5) 30%,transparent 48%,rgba(5,26,40,.3) 60%,rgba(5,26,40,.86)); } .words h1 { font-size:clamp(3.3rem,15vw,6rem); } .foot { grid-template-columns:1fr; } .watch, .watch.nolive { grid-template-columns:1fr; padding-top:0; } .player { margin:0 calc(-1*var(--gut)); border-radius:0; } .now { padding-top:.6rem; } .stay { grid-template-columns:1fr; } .stay > img { min-height:0; aspect-ratio:16/10; } .say { padding:2rem var(--gut) 3rem; } .log-top { grid-template-columns:1fr; } }
@@ -126,6 +129,8 @@
   </section>
 </main>
 
+<button type="button" class="to-live" id="upLive" aria-label="Back up to the livestream" title="Back up to the livestream" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V5M5 11.500 12 4.500l7 7"/></svg></button>
+
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Picture"><button type="button" class="btn" id="lbX">Close</button><img id="lbImg" alt=""><div id="lbCap"></div></div>
 
 <script src="/weather.js"></script>
@@ -147,7 +152,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 
 let state = { month: null, ship: null, day: null, pass: null };
 let timer = null, shownDays = 0;   // phones: how many days of the log are open (0 = the first few)
-const phone = matchMedia('(max-width:768px)');
+const phone = matchMedia('(max-width:768px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 function readUrl() {
   const p = new URLSearchParams(location.search);
@@ -161,9 +166,13 @@ function go(next, push = true) {
   const p = new URLSearchParams();
   if (state.ship) p.set('ship', state.ship); else if (state.day) p.set('date', state.day); else if (state.month) p.set('month', state.month);
   if (push) history[push === 'replace' ? 'replaceState' : 'pushState'](null, '', location.pathname + (p.toString() ? '?' + p : ''));
-  // Picking a month or a day keeps the page where it is; opening or leaving a ship goes to its details
-  load().then(() => { if (state.ship || wasShip) $('log').scrollIntoView({ block: 'start' }); });
+  // Picking a day goes down to its ships, below the calendar; opening or leaving a ship goes to its details; picking a month keeps the page where it is
+  load().then(() => {
+    if (state.day && !wasShip) { const h = $('view').querySelector('.picked'); if (h?.dataset.day === state.day) { h.focus({ preventScroll: true }); return glide(h); } return glide($('log')); }
+    if (state.ship || wasShip) $('log').scrollIntoView({ block: 'start' });
+  });
 }
+const glide = e => e.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
 window.addEventListener('popstate', () => { readUrl(); load(); });
 
 async function load() {
@@ -283,6 +292,12 @@ function render(d) {
     if (s.passes) top_.append(sentence([s.passes + (s.passes === 1 ? ' pass' : ' passes')], ' by ', [String(s.ships || 0)], ' different ships. ', ...(s.busiestDay ? ['The busiest day was ', [fmtDay.format(new Date(s.busiestDay.date + 'T12:00:00Z'))], ' with ', [ships(s.busiestDay.passes)], '. '] : []), (s.photos || 0) + ' have a picture.'));
   }
 
+  // A picked day has its name right above its ships, and the way back up to the calendar
+  if (state.day && !d.ship) {
+    const bar = el('div', 'picked'), up = el('button', 'btn', 'Back to the calendar'); bar.dataset.day = state.day; bar.tabIndex = -1; up.type = 'button';
+    up.onclick = () => { $('cal').querySelector('.on')?.focus({ preventScroll: true }); glide($('cal')); };
+    const h = el('h2', null, fmtDay.format(new Date(state.day + 'T12:00:00Z'))); if (passes.length) h.append(el('span', null, ships(passes.length))); bar.append(h, up); v.append(bar);
+  }
   if (!passes.length) { const box = el('div', 'empty', d.ship ? 'Looking for ships with that in their name.' : state.day ? 'No ships passed the bridge that day.' : 'No passes recorded this month yet.'); box.setAttribute('role', 'status'); v.append(box); if (d.ship) similar(d, box); return; }
 
   // Group by local day (a ship's own page by month), newest first; the newest pass with a picture leads
@@ -363,7 +378,7 @@ async function loadLive() {
     if (!cams.length) { $('live').hidden = true; $('watch').classList.add('nolive'); return; }
     const tabs = $('liveTabs'); tabs.querySelectorAll('.cam').forEach(b => b.remove());
     cams.forEach(c => { const b = el('button', 'cam', c.label); b.type = 'button'; b.dataset.key = c.key; b.setAttribute('role', 'tab'); b.onclick = () => showCam(c); $('liveTools').before(b); });
-    $('live').hidden = false; $('watch').classList.remove('nolive');
+    $('live').hidden = false; $('watch').classList.remove('nolive'); land(); toVideo = false; arrow();
     const first = cams.find(c => c.key === liveCam) || cams[0]; tabs.querySelector('[data-key="' + CSS.escape(first.key) + '"]').classList.add('on');
     flight.live.then(() => { if (!liveCam) showCam(first); });
   } catch (e) { $('live').hidden = true; $('watch').classList.add('nolive'); }
@@ -403,7 +418,16 @@ const STAY = { opens: '2027-03-01', opensText: 'March 1, 2027', seasonText: 'mid
   }
 })();
 
-$('toLive').onclick = e => { const o = $('open'); if (getComputedStyle($('stage')).position !== 'sticky') return; e.preventDefault(); scrollTo({ top: flight.watch(), behavior: 'smooth' }); };
+const flown = () => getComputedStyle($('stage')).position === 'sticky', direct = document.documentElement.classList.contains('direct');
+$('toLive').onclick = e => { if (!flown()) return; e.preventDefault(); scrollTo({ top: flight.watch(), behavior: 'smooth' }); };
+// The arrow shows once the live video is out of sight above. Pages opened from a link to a ship or a day have no video, so there it opens the home page at the video.
+const arrow = () => { $('upLive').hidden = $('live').hidden || !(direct ? scrollY > 300 : $('player').getBoundingClientRect().bottom < document.querySelector('.top-bar').offsetHeight); };
+$('upLive').onclick = () => { if (direct) { location.href = '/passages#watch'; return; } document.querySelector('#liveTabs .cam.on')?.focus({ preventScroll: true }); if (flown()) scrollTo({ top: flight.watch(), behavior: 'smooth' }); else glide($('watch')); };
+addEventListener('scroll', arrow, { passive: true }); addEventListener('resize', arrow);
+// Opened at the video: it comes in a moment after the page and would push the place away, so go there again unless the visitor has moved on
+let toVideo = location.hash === '#watch' && !direct;
+const land = () => { if (toVideo) { if (flown()) scrollTo(0, flight.watch()); else $('watch').scrollIntoView({ block: 'start' }); } };
+if (toVideo) { ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(n => addEventListener(n, () => { toVideo = false; }, { passive: true, once: true })); addEventListener('load', land); }
 
 readUrl();
 if (state.ship) $('q').value = state.ship;

@@ -10,8 +10,10 @@ const WebSocket = require('ws');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 const { MongoClient } = require('mongodb');
 const { PassTracks, fixTime, crossingOf, SAVE_MS } = require('./pass-tracks');
+const { ShipHistory, pastWeather, SAVE_MS: HISTORY_MS } = require('./ship-history');
 
 // Load .env for local dev (Render injects env vars via its dashboard — there is no .env there)
 try {
@@ -31,6 +33,8 @@ const DB_NAME = 'shiptracker';
 let db = null;
 const passTracks = new PassTracks();
 setInterval(() => passTracks.tick().catch(e => console.error('🧭 track tick:', e.message)), SAVE_MS);
+const shipHistory = new ShipHistory();   // the last 24 hours, for the 3D view's time slider
+setInterval(() => shipHistory.tick().catch(e => console.error('🕰️ history tick:', e.message)), HISTORY_MS);
 let shipsCollection = null;
 let passingsCollection = null;
 let passPhotosCollection = null; // one Freighter Cam picture per bridge pass (sent by the streaming PC)
@@ -61,6 +65,7 @@ async function connectToMongoDB() {
 
     startAlerts(db.collection('alert_visitors'));   // ship alerts (alerts.js)
     await passTracks.start(db.collection('pass_tracks'), passingsCollection);   // the path of every ship that passes
+    await shipHistory.start(db.collection('ship_history'));
 
     // Create indexes for better performance
     await shipsCollection.createIndex({ mmsi: 1 });
@@ -578,6 +583,24 @@ app.get('/api/track', async (req, res) => {
   } catch (e) {
     console.error('3D track failed:', e.message);
     res.status(500).json({ error: 'could not read the track' });
+  }
+});
+// Where every ship was in the last 24 hours and the weather of each hour, for the 3D view's time slider. Worked out at most once a minute.
+let historyAnswer = { at: 0, busy: null };
+app.get('/api/history', async (req, res) => {
+  try {
+    if (!historyAnswer.busy && Date.now() - historyAnswer.at > 60000) {
+      historyAnswer = { at: Date.now(), busy: (async () => {
+        const [passes, weather] = await Promise.all([passTracks.since(Date.now() - 24.5 * 3600e3), pastWeather()]);
+        return zlib.gzipSync(JSON.stringify({ ...shipHistory.read(passes, (m, name) => shouldHideVessel(m, name)), weather }));
+      })() };
+      historyAnswer.body = historyAnswer.busy.finally(() => { historyAnswer.busy = null; });
+    }
+    const body = await historyAnswer.body, zip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    res.set({ 'Cache-Control': 'public, max-age=30', 'Content-Type': 'application/json; charset=utf-8', Vary: 'Accept-Encoding', ...(zip ? { 'Content-Encoding': 'gzip' } : {}) }).send(zip ? body : zlib.gunzipSync(body));
+  } catch (e) {
+    historyAnswer = { at: 0, busy: null }; console.error('history failed:', e.message);
+    res.status(500).json({ error: 'could not read the last day' });
   }
 });
 app.get('/api/passages', async (req, res) => {
@@ -2543,6 +2566,8 @@ function processAisMessage(message, source) {
       const course = _fpr.Cog >= 0 && _fpr.Cog < 360 ? +_fpr.Cog.toFixed(1) : null, heading = _fpr.TrueHeading >= 0 && _fpr.TrueHeading < 360 ? _fpr.TrueHeading : null;
       lastReport[shipInfo.mmsi] = { speed: +shipInfo.speed.toFixed(1), course, heading, status: NAV_STATUS[_fpr.NavigationalStatus] || null };
       passTracks.note(shipInfo.mmsi, haversineKm(_fpr.Latitude, _fpr.Longitude, BRIDGE_LAT, BRIDGE_LON), { t: fixTime(heardAt(message.MetaData, source), _fpr.Timestamp),
+        lat: +_fpr.Latitude.toFixed(6), lon: +_fpr.Longitude.toFixed(6), speed: +shipInfo.speed.toFixed(1), course, heading });
+      if (haversineKm(_fpr.Latitude, _fpr.Longitude, BRIDGE_LAT, BRIDGE_LON) < 40) shipHistory.note(shipInfo.mmsi, shipInfo.name, mapShips[shipInfo.mmsi] && mapShips[shipInfo.mmsi].dimension, { t: fixTime(heardAt(message.MetaData, source), _fpr.Timestamp),
         lat: +_fpr.Latitude.toFixed(6), lon: +_fpr.Longitude.toFixed(6), speed: +shipInfo.speed.toFixed(1), course, heading });
     }
 
