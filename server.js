@@ -698,6 +698,8 @@ app.post('/api/alerts/off', alertsAnswer((a, req) => a.off(req.body)));
 // ── For search engines (search.js): what they may read, and the list of pages with one for every ship ──
 const { robots, sitemap } = require('./search');
 let mapAnswer = { at: 0, body: null };
+// Proves to Google Search Console that the site is ours. Keep it: Google checks again from time to time
+app.get('/google1b780fa6bfce7f2d.html', (req, res) => res.type('html').send('google-site-verification: google1b780fa6bfce7f2d.html'));
 app.get('/robots.txt', (req, res) => res.set('Cache-Control', 'public, max-age=3600').type('text/plain').send(robots(SITE_URL)));
 app.get('/sitemap.xml', async (req, res) => {
   if (!mapAnswer.body || Date.now() - mapAnswer.at > 3600e3) {
