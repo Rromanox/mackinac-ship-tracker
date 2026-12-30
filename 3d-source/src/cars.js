@@ -2,7 +2,7 @@
 // Vehicle frame, in metres: x = across, y = up from the road, z = forward.
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, bounce, clamp, lerp, lights, rng, smooth } from './util.js';
+import { U, bounce, snowy, clamp, lerp, lights, rng, smooth } from './util.js';
 import { LANES } from './shore.js';
 
 const GLASS = 0x18232c, TYRE = 0x141516, HUB = 0x9aa0a4, DARK = 0x1c1f22, HEAD = 0xe9eef0, TAIL = 0x8f0f0c, CHROME = 0xb4babd, WHITE = 0xe9eae6;
@@ -66,7 +66,7 @@ export function traffic({ from, to, onDeck, plaza }, count = 72) {
     sh.vertexShader = 'attribute float paint; attribute float gloss; varying float vGloss;\n' + sh.vertexShader.replace('#include <color_vertex>', 'vGloss = gloss; vColor = color;\n#ifdef USE_INSTANCING_COLOR\n vColor *= mix(vec3(1.), instanceColor, paint);\n#endif');
     sh.uniforms.uLamp = U.uLamp;   // at night the bridge lamps light the traffic from above
     sh.fragmentShader = 'uniform float uLamp; varying float vGloss;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .9, .72) * uLamp * (.010 + .022 * clamp(dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)), 0., 1.));'); };
-  bounce(mat);
+  snowy(bounce(mat), .6, .06);
   const half = count >> 1; for (let i = 0; i < count; i++) { const kind = pick([['sedan', 26], ['suv', 34], ['pickup', 20], ['van', 9], ['semi', 11]]), semi = kind === 'semi', lane = semi || R() < .78 ? OUT : IN; cars.push({ kind, dir: i % 2 ? 1 : -1, s: ((i >> 1) + .15 + R() * .7) / half * LEN, v: semi ? 14 + R() * 1.5 : 18 + R() * 3.5, lane, x: lane, booth: LANES[semi ? 3 : R() * 4 | 0], color: semi ? RIG[R() * RIG.length | 0] : pick(PAINT) }); }
   for (const kind of Object.keys(SHAPES)) { const own = cars.filter(c => c.kind === kind); if (!own.length) continue; const { o, len, y } = SHAPES[kind](), m = new THREE.InstancedMesh(mergeGeometries(o), mat, own.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = kind; own.forEach((c, i) => { Object.assign(c, { m, i, len, y, now: c.v, w: kind === 'semi' ? .8 : .62 }); m.setColorAt(i, new THREE.Color(c.color)); }); g.add(m); }
   const cl = lights(cars.flatMap(c => [-1, 1, -1, 1].map((_, k) => ({ p: [0, 0, 0], c: k < 2 ? 0xfff4dc : 0xff1a10, r: k < 2 ? .2 : .14, k: k < 2 ? .9 : .5 })))); g.add(cl);

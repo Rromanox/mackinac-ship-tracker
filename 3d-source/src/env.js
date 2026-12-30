@@ -100,7 +100,7 @@ export class Environment {
     const el = Math.asin(clamp(this.sunLocal.y, -1, 1)) * 180 / Math.PI, { cloud } = this.wx, block = 1 - .96 * smooth(.45, .98, cloud) , night = 1 - smooth(-9, -1.5, el);
     this.el = el; this.night = night;
     // Exposure follows the light like an eye: ×1 by day, opening up through dusk
-    this.exposure = lerp(lerp(8.4, 30, smooth(4, -4, el)), 62, smooth(-4, -11, el)) * lerp(1, 1.35, cloud * (1 - night));
+    this.exposure = lerp(lerp(8.4, 30, smooth(4, -4, el)), 62, smooth(-4, -11, el)) * lerp(1, 1.35, cloud * (1 - night)) * (1 + .32 * U.uSnow.value * cloud * (1 - night));   // a snowy day is a bright one
     this.renderer.toneMappingExposure = this.exposure; const E = 1 / this.exposure;
     // Shadows cover what the camera is looking at, snapped so their edges don't crawl
     const s = clamp(radius * .9, 160, 2600), sc = this.sun.shadow.camera; if (Math.abs(sc.right - s) > s * .06) { sc.left = sc.bottom = -s; sc.right = sc.top = s; sc.updateProjectionMatrix(); this.sun.shadow.normalBias = s / 900; }
@@ -120,7 +120,7 @@ export class Environment {
     // Fog: a trace of haze always, more with the weather
     const hazy = 1 / 420000 + this.wx.fog * this.wx.fog / 420 + this.wx.snow / 3800 + this.wx.rain / 9000; this.fog.uniforms.get('uDens').value = hazy;
     const fc = this.fog.uniforms.get('uFogC').value.copy(skyE).multiplyScalar(.31).lerp(new THREE.Color(1, 1.02, 1.05).multiplyScalar(grey * .31), clamp(overcast + this.wx.fog)); const nk = night * E * (1 + 3 * overcast + 2 * this.wx.snow + 7 * this.wx.fog); fc.r += .0035 * nk; fc.g += .0045 * nk; fc.b += .008 * nk; this.fogColor = fc;
-    { const k = (skyE.r + skyE.g + skyE.b) / 3 * .2 + (sunE.r + sunE.g + sunE.b) / 3 * block * .055; U.uBounce.value.setRGB(k, k * 1.01, k * .97); }
+    { const k = (skyE.r + skyE.g + skyE.b) / 3 * .2 + (sunE.r + sunE.g + sunE.b) / 3 * block * .055, s = 1 + 1.5 * U.uSnow.value; U.uBounce.value.setRGB(k * s, k * s * 1.01, k * s * .97); }
     U.uNight.value = night; const on = smooth(3.5, -2.5, el); U.uLamp.value = Math.max(on, smooth(.35, .8, this.wx.fog + this.wx.snow * .8)) * 34 * E; U.uSunDir.value.copy(this.sunLocal);
     this.fu.uSnowK.value = this.wx.snow; this.fu.uRainK.value = this.wx.rain; this.fall.visible = this.wx.snow + this.wx.rain > .02; this.fu.uC.value.copy(fc).multiplyScalar(1.7).addScalar(.09 * night * E);
     // Light totals the water needs

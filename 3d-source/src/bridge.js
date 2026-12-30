@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { traffic } from './cars.js';
 import { buildShore, road as wholeRoad } from './shore.js';
-import { AXIS, Beams, U, bounce, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
+import { AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
 
 export const TOWER = 579.12, BENT = 1127.76, ANCHOR = 1262;           // metres from midspan (3,800 ft main span, 1,800 ft side spans)
 export const TOWER_H = 168, DECK_MID = 60.7, SOUTH = -3187, NORTH = 2399;  // 552 ft towers, roadway 199 ft up at midspan, ends from OpenStreetMap
@@ -27,7 +27,7 @@ export const WAY = wholeRoad(SOUTH, NORTH, onDeck);   // the same road, with Int
 
 export function buildBridge(small) {
   const g = new THREE.Group(); g.rotation.y = -AXIS; const R = rng(7);
-  const green = new THREE.MeshStandardMaterial({ color: 0x1f7354, roughness: .6 }); bounce(green);   // paint matched to the Freighter Cam's daylight pictures: green steel, golden ivory towers
+  const green = new THREE.MeshStandardMaterial({ color: 0x1f7354, roughness: .6 }); snowy(bounce(green), .95, .3);   // paint matched to the Freighter Cam's daylight pictures: green steel, golden ivory towers
   const speck = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 170 + R() * 85 | 0; c.fillStyle = `rgba(${v},${v - 4},${v - 10},.22)`; c.fillRect(R() * w, R() * h, 1 + R() * 14, 1 + R() * 3); } for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(80,66,50,${.03 + R() * .08})`; c.fillRect(R() * w, 0, 1 + R() * 5, h * (.3 + R() * .7)); } });
   speck.wrapS = speck.wrapT = THREE.RepeatWrapping;
   const concrete = new THREE.MeshStandardMaterial({ color: 0x9b958a, roughness: .92, map: speck });
@@ -48,7 +48,7 @@ export function buildBridge(small) {
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .56) * f * side * uLamp * .16;`);
   };
 
-  bounce(ivory); bounce(concrete);
+  snowy(bounce(ivory), .95, .1); snowy(bounce(concrete), .95, .06);
 
   // ── Deck, trusses, hangers ──
   const steel = new Beams(), laterals = new Beams(), hangers = new Beams(), poles = new Beams();
@@ -77,12 +77,13 @@ export function buildBridge(small) {
   for (let i = 0; i <= N; i++) { const u = lerp(SOUTH - 1, NORTH + 1, i / N), p = prof(half(u) + .5); p.forEach(([x, y]) => { pos.push(x + drift(u), deckY(u) + y, -u); uv.push(x, u); }); if (i < N) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); const flat = rg.toNonIndexed(); flat.computeVertexNormals();
   const road = new THREE.MeshStandardMaterial({ color: 0x3c4043, roughness: .9, side: THREE.DoubleSide });
-  road.onBeforeCompile = sh => { sh.uniforms.uLamp = U.uLamp;
+  road.onBeforeCompile = sh => { sh.uniforms.uLamp = U.uLamp; sh.uniforms.uSnow = U.uSnow;
     sh.vertexShader = 'varying vec2 vR; varying float vUp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = uv; vUp = normal.y;');
-    sh.fragmentShader = 'uniform float uLamp; varying vec2 vR; varying float vUp;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+    sh.fragmentShader = 'uniform float uLamp,uSnow; varying vec2 vR; varying float vUp; float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(41.3,289.1)), dot(i + vec2(1,0), vec2(41.3,289.1)), dot(i + vec2(0,1), vec2(41.3,289.1)), dot(i + vec2(1), vec2(41.3,289.1)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `
       float ax = abs(vR.x), on = step(.9, abs(vUp)); float aa = fwidth(vR.x) + .02;
       float dash = step(.6, fract(vR.y / 12.)) * (1. - smoothstep(.09, .09 + aa, abs(ax - 3.9))); float solid = 1. - smoothstep(.1, .1 + aa, abs(ax - .35));
-      diffuseColor.rgb = mix(vec3(.016,.17,.09), diffuseColor.rgb, on); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.75), dash * on * .8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.55,.08), solid * on * .8);`)
+      diffuseColor.rgb = mix(vec3(.016,.17,.09), diffuseColor.rgb, on); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.75), dash * on * .8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.55,.08), solid * on * .8);
+      { float rut = min(abs(ax - 1.45), min(abs(ax - 3.1), min(abs(ax - 4.85), abs(ax - 6.5)))), lie = smoothstep(.3, .75, rut + .35 * (rn(vec2(ax * 2., vR.y * .22)) - .5)); lie = max(lie * .8, smoothstep(6.9, 7.5, ax + .5 * rn(vec2(1., vR.y * .3)))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.91,.92,.93), uSnow * mix(.3, .08 + .7 * lie, on)); }   /* wheels keep four tracks a lane pair open; the rest lies white */`)
       .replace('#include <emissivemap_fragment>', `float lz = (fract(vR.y / ${LAMP_STEP.toFixed(1)}) - .5) * ${LAMP_STEP.toFixed(1)}; float pool = exp(-lz * lz / 210.);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .8) * (.10 + .55 * pool) * uLamp * .16 * mix(.12, 1., on);`); };
   bounce(road); const rm = new THREE.Mesh(flat, road); rm.castShadow = rm.receiveShadow = true; g.add(rm);
@@ -90,7 +91,7 @@ export function buildBridge(small) {
   // ── Main cables ──
   class Cable extends THREE.Curve { constructor(s) { super(); this.s = s; } getPoint(t, o = new THREE.Vector3()) { const u = lerp(-ANCHOR, ANCHOR, t); return o.set(this.s * CABLE_X, cableY(u), -u); } }
   const cg = mergeGeometries([-1, 1].map(s => new THREE.TubeGeometry(new Cable(s), 340, .62, 6)));
-  const cable = new THREE.Mesh(cg, bounce(new THREE.MeshStandardMaterial({ color: 0x27704f, roughness: .55 }))); cable.castShadow = true; g.add(cable);
+  const cable = new THREE.Mesh(cg, snowy(bounce(new THREE.MeshStandardMaterial({ color: 0x27704f, roughness: .55 })), .95, .3)); cable.castShadow = true; g.add(cable);
 
   // ── Towers ──
   const tg = [], piers = [];

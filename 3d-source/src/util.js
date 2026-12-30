@@ -72,6 +72,13 @@ export function canvasTex(w, h, draw, srgb = true) { const c = document.createEl
 
 // Daylight thrown back up by the water and haze: without it the shaded side of the steel goes black, which no camera on the shore sees
 let bounced = 0;
+// Snow lying on whatever faces up, and a little blown on to the sides. top and side: how white, 0 to 1
+export function snowy(mat, top = .9, side = .12) {
+  const was = mat.onBeforeCompile, id = 'snowy' + bounced++, key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => id;
+  mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uSnow = U.uSnow; if (!/uniform float [\w,]*uSnow/.test(sh.fragmentShader)) sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader; sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    { float up = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93,.94,.95), uSnow * max(${side.toFixed(2)}, ${top.toFixed(2)} * smoothstep(.3, .75, up))); }`); };
+  return mat;
+}
 export function bounce(mat) {
   const was = mat.onBeforeCompile, id = 'bounce' + bounced++; mat.customProgramCacheKey = () => id;
   mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uBounce = U.uBounce; sh.fragmentShader = 'uniform vec3 uBounce;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += uBounce * diffuseColor.rgb;'); };
