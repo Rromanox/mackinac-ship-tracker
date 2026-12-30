@@ -106,16 +106,16 @@ export class Environment {
     const s = clamp(radius * .9, 160, 2600), sc = this.sun.shadow.camera; if (Math.abs(sc.right - s) > s * .06) { sc.left = sc.bottom = -s; sc.right = sc.top = s; sc.updateProjectionMatrix(); this.sun.shadow.normalBias = s / 900; }
     const tx = s * 2 / 4096 * 8; this.sun.target.position.set(Math.round(focus.x / tx) * tx, 0, Math.round(focus.z / tx) * tx); this.sun.target.updateMatrixWorld();
     this.sun.update(); this.sky.update(); { const k = (smooth(1, 14, el) * .9 + .1) * (1 - .42 * smooth(.45, 1, cloud)); this.fog.uniforms.get('uWB').value.set(lerp(1, .88, k), 1, lerp(1, 1.13, k)); }   // a camera's white balance takes the yellow off daylight, less so at sunset
-    this.sun.intensity = block; this.sun.visible = el > -1.2;
-    const irr = this.sky.sh.coefficients[0], skyE = new THREE.Color(irr.x, irr.y, irr.z).multiplyScalar(.886227), sunE = this.sun.color.clone().multiplyScalar(this.sun.visible ? Math.max(0, this.sunLocal.y) : 0);
+    this.sunUp = el > -1.2; this.sun.intensity = this.sunUp ? block : 0;   // both lights always stay on, if only at nothing: switching one off or on has every shader built anew, a long freeze
+    const irr = this.sky.sh.coefficients[0], skyE = new THREE.Color(irr.x, irr.y, irr.z).multiplyScalar(.886227), sunE = this.sun.color.clone().multiplyScalar(this.sunUp ? Math.max(0, this.sunLocal.y) : 0);
     const grey = (skyE.r + skyE.g + skyE.b) / 3 + (sunE.r + sunE.g + sunE.b) / 3 * .55, overcast = smooth(.45, 1, cloud);
     this.sky.intensity = lerp(1, .35, overcast); this.cloudFill.intensity = overcast * grey * .62; this.cloudFill.color.setRGB(.93, .97, 1.05);
     const illum = (1 - this.sunLocal.dot(this.moonLocal)) / 2; this.moonUp = smooth(0, .15, this.moonLocal.y) * illum;
-    this.moon.position.copy(this.moonLocal).multiplyScalar(3000).add(this.sun.target.position); this.moon.target.position.copy(this.sun.target.position); this.moon.target.updateMatrixWorld(); this.moon.intensity = night * this.moonUp * block * .55 * E; this.moon.visible = this.moon.intensity > 0;
+    this.moon.position.copy(this.moonLocal).multiplyScalar(3000).add(this.sun.target.position); this.moon.target.position.copy(this.sun.target.position); this.moon.target.updateMatrixWorld(); this.moon.intensity = night * this.moonUp * block * .55 * E;
     this.fill.intensity = night * lerp(.10, .2, this.moonUp) * E;
     if (this.stars) { this.starMat.intensity = 26 * night * (1 - .5 * this.moonUp); this.starMat.intensity *= 1 - smooth(.3, .8, cloud); this.stars.visible = night > .05 && cloud < .78; }
     const amb = skyE.clone().multiplyScalar(.30 * .9).lerp(new THREE.Color(1, 1, 1).multiplyScalar(grey * .30), overcast); amb.r += night * .010 * E * (.3 + cloud); amb.g += night * .012 * E * (.3 + cloud); amb.b += night * .018 * E * (.3 + cloud);
-    this.cu.uAmb.value.copy(amb); this.cu.uSunC.value.copy(this.sun.color).multiplyScalar(this.sun.visible ? 1 : 0); if (!this.sun.visible && el > -7) { this.cu.uSunC.value.setRGB(1, .35, .2).multiplyScalar(smooth(-7, -1, el) * skyE.b * 1.2); }
+    this.cu.uAmb.value.copy(amb); this.cu.uSunC.value.copy(this.sun.color).multiplyScalar(this.sunUp ? 1 : 0); if (!this.sunUp && el > -7) { this.cu.uSunC.value.setRGB(1, .35, .2).multiplyScalar(smooth(-7, -1, el) * skyE.b * 1.2); }
     this.cu.uSunL.value.copy(this.sunLocal); this.cu.uCover.value = cloud; this.cu.uTown.value = night * .05 * E; this.cu.uAir.value = night * (.002 + .012 * this.moonUp) * E * (1 - overcast);
     // Fog: a trace of haze always, more with the weather
     const hazy = 1 / 420000 + this.wx.fog * this.wx.fog / 420 + this.wx.snow / 3800 + this.wx.rain / 9000; this.fog.uniforms.get('uDens').value = hazy;

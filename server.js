@@ -223,6 +223,12 @@ function streamWeather() {   // the stream's own reading, in the form the pages 
   return { temperature_2m: x.temp, weather_code: code, cloud_cover: x.clouds, wind_speed_10m: x.wind, wind_gusts_10m: x.gust, wind_direction_10m: x.deg,
     visibility: x.visibility >= 10000 ? 24000 : x.visibility, snow_depth: null, is_day: x.day ? 1 : 0 };   // OpenWeather stops counting at 10 km
 }
+const { waves } = require('./waves');
+app.get('/api/waves', async (req, res) => {   // wave height, period and direction, for the 3D view
+  const w = await waves().catch(() => null);
+  if (!w) return res.status(502).json({ error: 'no waves right now' });
+  res.set('Cache-Control', 'public, max-age=600').json(w);
+});
 app.get('/api/weather', async (req, res) => {
   const now = Date.now();
   if (now - siteWeather.at > 10 * 60 * 1000 && now - siteWeather.asked > 60 * 1000 || siteWeather.busy) await readSiteWeather();

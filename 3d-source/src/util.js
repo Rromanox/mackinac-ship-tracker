@@ -11,12 +11,17 @@ export const FT = 0.3048, KN = 0.514444, MI = 1609.344;
 // Files that the page's head already asked for, before this program had loaded
 export const early = (u, o) => { const e = window.__early?.[u]; if (!e) return fetch(u, o); delete window.__early[u]; return e.catch(() => fetch(u, o)); };
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// Long jobs are done in bites with a picture drawn in between, so that the view never stands still: long bites behind the loading screen, short ones after
+let due = 0, bite = 45;
+export const bites = ms => { bite = ms; };
+export const late = () => performance.now() > due;
+export const rest = async () => { await new Promise(r => { let on = false; const go = () => { if (!on) { on = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); }); due = performance.now() + bite; };
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // Uniforms every shader patch shares
-export const U = { uBounce: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: 0 }, uPix: { value: 0.001 }, uSnow: { value: 0 }, uGreen: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } };
+export const U = { uBounce: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: 0 }, uPix: { value: 0.001 }, uSnow: { value: 0 }, uGreen: { value: 1 }, uFall: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } };
 
 // One draw call for thousands of straight members: each is a unit box stretched between two points
 export class Beams {
@@ -37,15 +42,16 @@ export class Beams {
 }
 
 // Lamps: additive points that never shrink below a pixel or so; they dim instead, so far lights stay steady
-export function lights(list, { min = 1.6, night = true } = {}) {   // list of { p: Vector3 | [x,y,z], c: Color, r: metres, k: strength, blink }
+export function lights(list, { min = 1.6, night = true, out = 0 } = {}) {   // list of { p: Vector3 | [x,y,z], c: Color, r: metres, k: strength, blink }
   const n = list.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), dat = new Float32Array(n * 3);
   list.forEach((l, i) => { const p = l.p; pos.set(p.isVector3 ? [p.x, p.y, p.z] : p, i * 3); const c = new THREE.Color(l.c), k = l.k ?? 1; col.set([c.r * k, c.g * k, c.b * k], i * 3); dat.set([l.r ?? .5, l.blink ?? 0, i * .37 % 1], i * 3); });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('dat', new THREE.BufferAttribute(dat, 3));
   const m = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uLamp: night ? U.uLamp : { value: 0 }, uPix: U.uPix, uMin: { value: min }, uPR: LPR },
-    vertexShader: `attribute vec3 color; attribute vec3 dat; uniform float uTime,uLamp,uPix,uMin,uPR; varying vec3 vC;
-      void main(){ vec4 v = modelViewMatrix * vec4(position,1.); float d = -v.z; gl_Position = projectionMatrix * v;
+    uniforms: { uTime: U.uTime, uLamp: night ? U.uLamp : { value: 0 }, uPix: U.uPix, uMin: { value: min }, uPR: LPR, uOut: { value: out } },
+    vertexShader: `attribute vec3 color; attribute vec3 dat; uniform float uTime,uLamp,uPix,uMin,uPR,uOut; varying vec3 vC;
+      void main(){ vec4 v = modelViewMatrix * vec4(position,1.); float d = -v.z; gl_Position = projectionMatrix * v; if (uOut > 0. && d > uOut * 1.5) { vec4 w = projectionMatrix * vec4(v.xyz * (1. - uOut / d), 1.); gl_Position.z = w.z / w.w * gl_Position.w; }   // a lamp behind glass: out metres nearer, so its own lantern does not hide it
+
         float px = dat.x * 2. / (uPix * d); float s = max(px, uMin * uPR); gl_PointSize = min(s * 2.2, 90.);
         float k = clamp(pow(px / s, .68), .1, 1.);
         if (dat.y > 0.) k *= .15 + .85 * smoothstep(.35,.65,.5 + .5*sin((uTime / dat.y + dat.z) * 6.2832));
