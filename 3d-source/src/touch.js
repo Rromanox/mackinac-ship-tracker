@@ -1,0 +1,64 @@
+// Fingers on the 3D map. The spot under a finger stays under it: one finger moves the map, two zoom and turn it around the point between them,
+// and two sliding up or down together tilt it. Around a followed ship one finger turns; from a fixed place it looks around.
+import * as THREE from 'three';
+import { TOWER } from './bridge.js'; import { AXIS, clamp } from './util.js';
+
+const A = new THREE.Vector3(Math.sin(AXIS), 0, -Math.cos(AXIS)), N = new THREE.Vector3(Math.cos(AXIS), 0, Math.sin(AXIS)), UP = new THREE.Vector3(0, 1, 0);
+const EDGE = { x0: -24000, x1: 28000, z0: -14500, z1: 18500 }, FLAT = -.2;   // FLAT: a ray less steep than about 12 degrees no longer holds the water, but the picture as it stands
+// Roughly how high the bridge reaches u metres from its middle: truss, cables and towers
+const top = u => { const a = Math.abs(u); return a > 2650 ? 0 : Math.abs(a - TOWER) < 16 ? 170 : a < TOWER ? 66 + 104 * (a / TOWER) ** 2 : a < 1130 ? lerp(170, 66, (a - TOWER) / (1130 - TOWER)) : 64; }, lerp = (a, b, k) => a + (b - a) * k;
+
+export function touch({ canvas, camera, controls, dims, ground, shipAt, look, follow, zoomLook, flying, begin, calm }) {
+  controls.touches = { ONE: null, TWO: null };   // the mouse keeps the ordinary controls
+  const P = new Map(), cam = camera.position, aim = controls.target; let g = null, glide = null;
+  const ray = (x, y) => { const { w, h } = dims(); return new THREE.Vector3(x / w * 2 - 1, 1 - y / h * 2, .5).unproject(camera).sub(cam).normalize(); };
+  const settle = () => { camera.lookAt(aim); camera.updateMatrixWorld(); };
+  function grab(x, y) {   // what is under the finger
+    const d = ray(x, y), far = cam.distanceTo(aim), at = t => cam.clone().addScaledVector(d, t), hold = (p, flat) => ({ p, flat, far: p.distanceTo(cam) * 3 });
+    const s = shipAt(x, y); if (s) return hold(s, false);
+    const dn = d.dot(N), t = Math.abs(dn) > .002 ? -cam.dot(N) / dn : -1; if (t > 5) { const q = at(t), u = q.dot(A); if (q.y > (Math.abs(Math.abs(u) - TOWER) < 16 ? 0 : 38) && q.y < top(u)) return hold(q, false); }
+    if (d.y < FLAT) { let h = 0, p; for (let i = 0; i < 3; i++) { p = at((cam.y - h) / -d.y); h = Math.max(0, ground(p.x, p.z)); } p.y = h; return hold(p, true); }
+    return hold(at(clamp(d.y < -.01 ? Math.min(cam.y / -d.y, far * 1.5) : far, 30, 20000)), false);
+  }
+  function shift(m) { m.x = clamp(cam.x + m.x, EDGE.x0, EDGE.x1) - cam.x; m.z = clamp(cam.z + m.z, EDGE.z0, EDGE.z1) - cam.z; cam.add(m); aim.add(m); }
+  function pull(G, x, y) {   // move the camera so that the held spot is under the finger again
+    const d = ray(x, y);
+    if (G.flat) { if (d.y > -.05) d.y = -.05; const q = cam.clone().addScaledVector(d, Math.min((cam.y - G.p.y) / -d.y, G.far)); shift(new THREE.Vector3(G.p.x - q.x, 0, G.p.z - q.z)); return settle(); }
+    const n = aim.clone().sub(cam).normalize(), m = G.p.clone().sub(cam.clone().addScaledVector(d, G.p.clone().sub(cam).dot(n) / d.dot(n))), lo = Math.max(1.6, ground(cam.x + m.x, cam.z + m.z) + 3), under = lo - cam.y - m.y;
+    if (under > 0) m.y += under; m.y = Math.min(m.y, 20000 - cam.y); shift(m);
+    if (under > 0) tip(Math.min(under / G.p.distanceTo(cam), .1)); settle();   // already down at the water: tip the view instead
+  }
+  function tip(a) { const v = aim.clone().sub(cam), r = v.length(), s = Math.asin(clamp(v.y / r, -1, 1)), k = Math.max(s - a, -1), f = Math.cos(k) / Math.max(Math.hypot(v.x, v.z), .01) * r; if (k >= s) return; aim.set(cam.x + v.x * f, cam.y + Math.sin(k) * r, cam.z + v.z * f); }
+  const S = new THREE.Spherical();
+  function around(dx, dy) { S.setFromVector3(cam.clone().sub(aim)); S.theta -= dx; S.phi = clamp(S.phi - dy, .02, 1.555); cam.setFromSpherical(S).add(aim); settle(); }
+  function scale(k, p) { const d = cam.distanceTo(p); k = clamp(k, 35 / d, 30000 / d); if (k > 1 && cam.y > 19000) k = 1; cam.sub(p).multiplyScalar(k).add(p); aim.sub(p).multiplyScalar(k).add(p); const v = aim.clone().sub(cam), r = v.length(), c = clamp(r, 41, 25900); if (r !== c && r > 0) aim.copy(cam).addScaledVector(v, c / r); settle(); }
+  function turn(a, p) { cam.sub(p).applyAxisAngle(UP, a).add(p); aim.sub(p).applyAxisAngle(UP, a).add(p); settle(); }
+  function center() { if (follow()) return; const v = aim.clone().sub(cam), r = v.length(); v.divideScalar(r); aim.copy(cam).addScaledVector(v, v.y < -.03 ? clamp(cam.y / -v.y, 41, 25900) : clamp(r, 41, 25900)); }   // turn around what is in the middle of the picture
+
+  const pair = () => { const [a, b] = [...P.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, s: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  function restart() { glide = null; g = P.size ? { n: Math.min(P.size, 2), on: false, from: [...P.values()].map(p => ({ x: p.x, y: p.y })), v: [], } : null; }
+  function start() { if (flying()) begin(true); else begin(false); center(); settle(); g.on = true; if (g.n === 1) { const p = [...P.values()][0]; g.last = { x: p.x, y: p.y }; if (!look() && !follow()) g.G = grab(p.x, p.y); } else { g.last = pair(); g.twist = 0; if (!look() && !g.tilt) g.G = follow() ? { p: aim } : grab(g.last.x, g.last.y); } }
+  function decide() {   // two fingers going the same way, up or down, side by side: tilt. Anything else: zoom, turn and move
+    const [a, b] = [...P.values()], d = [a, b].map((p, i) => ({ x: p.x - g.from[i].x, y: p.y - g.from[i].y })), l = d.map(q => Math.hypot(q.x, q.y)); if (Math.max(...l) < 8 || Math.min(...l) < 4 && Math.max(...l) < 18) return false;
+    g.tilt = d[0].y * d[1].y > 0 && d.every(q => Math.abs(q.y) > 1.4 * Math.abs(q.x)) && Math.min(...l) > .45 * Math.max(...l) && Math.abs(a.x - b.x) > .6 * Math.abs(a.y - b.y); return true;
+  }
+  function one(dx, dy, x, y) { const { h } = dims(), L = look(); if (L) { const k = camera.fov / h * Math.PI / 180; L.yaw += dx * k; L.pitch = clamp(L.pitch + dy * k, -.7, .8); } else if (follow()) around(dx * 5 / h, dy * 4 / h); else pull(g?.G || glide.G, x, y); }
+
+  canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; try { canvas.setPointerCapture(e.pointerId); } catch { } P.set(e.pointerId, { x: e.clientX, y: e.clientY }); restart(); });
+  canvas.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY; } });
+  const up = e => { if (!P.has(e.pointerId)) return; if (e.type === 'pointerup' && P.size === 1 && g?.on && g.n === 1) { step(0); const now = performance.now(), v = g.v.filter(q => now - q.t < 90), T = v.length > 1 ? now - v[0].t : 0, fast = T > 15 && !calm && now - v.at(-1).t < 50; if (fast) { const l = v.at(-1), vx = (l.x - v[0].x) / T, vy = (l.y - v[0].y) / T; if (Math.hypot(vx, vy) > .12) { const k = Math.min(1, 2.2 / Math.hypot(vx, vy)); P.clear(); const G = g.G; g = null; glide = { G, x: l.x, y: l.y, vx: vx * k, vy: vy * k }; return; } } } P.delete(e.pointerId); restart(); };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('lostpointercapture', up);
+
+  function step(dt) {   // once a picture
+    if (glide) { if (flying() || P.size) { glide = null; return; } const ms = Math.min(dt * 1000, 50), dx = glide.vx * ms, dy = glide.vy * ms, k = Math.exp(-ms / 260); glide.x += dx; glide.y += dy; if (glide.G || look() || follow()) one(dx, dy, glide.x, glide.y); glide.vx *= k; glide.vy *= k; if (Math.hypot(glide.vx, glide.vy) < .015) glide = null; return; }
+    if (!g || !P.size) return;
+    if (!g.on) { if (g.n === 1) { const p = [...P.values()][0]; if (Math.hypot(p.x - g.from[0].x, p.y - g.from[0].y) < 6) return; } else if (!decide()) return; start(); return; }
+    if (g.n === 1) { const p = [...P.values()][0], dx = p.x - g.last.x, dy = p.y - g.last.y; g.v.push({ x: p.x, y: p.y, t: performance.now() }); if (g.v.length > 12) g.v.shift(); if (!dx && !dy) return; g.last = { x: p.x, y: p.y }; return one(dx, dy, p.x, p.y); }
+    const q = pair(), l = g.last, dx = q.x - l.x, dy = q.y - l.y, z = l.s / q.s, L = look(); let a = q.a - l.a; a = Math.atan2(Math.sin(a), Math.cos(a)); g.last = q; if (!dx && !dy && z === 1 && !a) return;
+    if (L) { zoomLook(z); return one(dx, dy); }
+    if (g.tilt) return around(0, dy * 3 / dims().h);
+    g.twist += a; if (!g.turning && Math.abs(g.twist) > .1) g.turning = true; else if (!g.turning) a = 0;
+    scale(z, g.G.p); if (a) turn(a, g.G.p); if (!follow()) pull(g.G, q.x, q.y);
+  }
+  return { step, get busy() { return !!(g?.on || glide); }, get kind() { return !g?.on ? null : g.n === 1 ? 'one' : g.tilt ? 'tilt' : 'two'; }, grab };
+}

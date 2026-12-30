@@ -2,7 +2,8 @@
 // Vehicle frame, in metres: x = across, y = up from the road, z = forward.
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, bounce, clamp, lights, rng } from './util.js';
+import { U, bounce, clamp, lerp, lights, rng, smooth } from './util.js';
+import { LANES } from './shore.js';
 
 const GLASS = 0x18232c, TYRE = 0x141516, HUB = 0x9aa0a4, DARK = 0x1c1f22, HEAD = 0xe9eef0, TAIL = 0x8f0f0c, CHROME = 0xb4babd, WHITE = 0xe9eae6;
 // Every part carries its own colour; `paint` = 1 where the vehicle's paint goes, `gloss` = how rough it is
@@ -58,7 +59,7 @@ const SHAPES = {
 const PAINT = [[0xeceeec, 24], [0x17191b, 20], [0x5b6064, 16], [0xa9aeb1, 14], [0x23405f, 10], [0x7c1717, 8], [0x3a4a3c, 4], [0x8a7a62, 3], [0x9b4a1c, 1]], RIG = [0x8a1518, 0x1c3f73, 0xe6e7e4, 0x1b1d1f, 0x2d5a3c];
 const IN = 2.3, OUT = 5.7;   // the two lanes, metres from the centre line
 
-export function traffic({ from, to, onDeck }, count = 46) {
+export function traffic({ from, to, onDeck, plaza }, count = 72) {
   const g = new THREE.Group(), R = rng(21), LEN = to - from, cars = [], pick = l => { let t = R() * l.reduce((a, [, w]) => a + w, 0); for (const [v, w] of l) if ((t -= w) <= 0) return v; return l[0][0]; };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4 });
   mat.onBeforeCompile = sh => {
@@ -66,13 +67,15 @@ export function traffic({ from, to, onDeck }, count = 46) {
     sh.uniforms.uLamp = U.uLamp;   // at night the bridge lamps light the traffic from above
     sh.fragmentShader = 'uniform float uLamp; varying float vGloss;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .9, .72) * uLamp * (.010 + .022 * clamp(dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)), 0., 1.));'); };
   bounce(mat);
-  const half = count >> 1; for (let i = 0; i < count; i++) { const kind = pick([['sedan', 26], ['suv', 34], ['pickup', 20], ['van', 9], ['semi', 11]]), semi = kind === 'semi', lane = semi || R() < .78 ? OUT : IN; cars.push({ kind, dir: i % 2 ? 1 : -1, s: ((i >> 1) + .15 + R() * .7) / half * LEN, v: semi ? 14 + R() * 1.5 : 18 + R() * 3.5, lane, x: lane, color: semi ? RIG[R() * RIG.length | 0] : pick(PAINT) }); }
+  const half = count >> 1; for (let i = 0; i < count; i++) { const kind = pick([['sedan', 26], ['suv', 34], ['pickup', 20], ['van', 9], ['semi', 11]]), semi = kind === 'semi', lane = semi || R() < .78 ? OUT : IN; cars.push({ kind, dir: i % 2 ? 1 : -1, s: ((i >> 1) + .15 + R() * .7) / half * LEN, v: semi ? 14 + R() * 1.5 : 18 + R() * 3.5, lane, x: lane, booth: LANES[semi ? 3 : R() * 4 | 0], color: semi ? RIG[R() * RIG.length | 0] : pick(PAINT) }); }
   for (const kind of Object.keys(SHAPES)) { const own = cars.filter(c => c.kind === kind); if (!own.length) continue; const { o, len, y } = SHAPES[kind](), m = new THREE.InstancedMesh(mergeGeometries(o), mat, own.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = kind; own.forEach((c, i) => { Object.assign(c, { m, i, len, y, now: c.v, w: kind === 'semi' ? .8 : .62 }); m.setColorAt(i, new THREE.Color(c.color)); }); g.add(m); }
   const cl = lights(cars.flatMap(c => [-1, 1, -1, 1].map((_, k) => ({ p: [0, 0, 0], c: k < 2 ? 0xfff4dc : 0xff1a10, r: k < 2 ? .2 : .14, k: k < 2 ? .9 : .5 })))); g.add(cl);
 
   // Everyone keeps a distance; a faster driver moves to the inner lane, passes and comes back. `me` is the camera when it drives across.
   const me = { dir: 1, lane: IN, len: 5, now: 20, v: 20, s: 0 }, ahead = (c, lane, all) => { let gap = 1e9, who = null; for (const o of all) { if (o === c || o.dir !== c.dir || o.lane !== lane) continue; const d = ((o.s - c.s) % LEN + LEN) % LEN - (o.len + c.len) / 2; if (d < gap) { gap = d; who = o; } } return { gap, who }; };
   const free = (c, lane, all, f, b) => all.every(o => { if (o === c || o.dir !== c.dir || o.lane !== lane) return true; let d = ((o.s - c.s) % LEN + LEN) % LEN; if (d > LEN / 2) d -= LEN; const r = (o.len + c.len) / 2; return d > 0 ? d - r > f : -d - r > b; });
+  // At the toll plaza everyone spreads out over the lanes, slows down, pays and closes up again
+  const across = (c, u, x) => lerp(x, c.booth, 1 - smooth(26, 105, Math.abs(u - plaza))), toll = (c, u) => { const d = (plaza - u) * c.dir; return d > 5 ? Math.sqrt(3 + 3.4 * (d - 5)) : d > -7 ? 1.7 : 99; };
   const M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), top = new THREE.Vector3();
   function update(dt, drive) {
     if (drive != null) me.s = drive - from; const all = drive != null ? [...cars, me] : cars, lp = cl.geometry.attributes.position;
@@ -81,8 +84,8 @@ export function traffic({ from, to, onDeck }, count = 46) {
       if (who && gap < 12 + c.now * 1.4) { want = Math.min(c.v, gap < 9 ? who.now * .85 : who.now); if (!c.hold && c.kind !== 'semi' && c.v > who.now + .8 && free(c, other, all, 34, 24)) { c.lane = other; c.hold = 6; } }
       else if (!c.hold && c.lane === IN && free(c, OUT, all, 70, 22)) { c.lane = OUT; c.hold = 6; }
       if (drive != null && c.dir === 1 && c.lane === IN) { let d = ((c.s - me.s) % LEN + LEN) % LEN; if (d > LEN / 2) d -= LEN; if (Math.abs(d) < 16 && free(c, OUT, all, 3, 3)) { c.lane = OUT; c.hold = 8; } }
-      c.now += clamp(want - c.now, -4 * dt, 1.6 * dt); c.s = (c.s + c.now * dt) % LEN; const step = clamp(c.lane - c.x, -1.3 * dt, 1.3 * dt); c.x += step;
-      const u = c.dir > 0 ? from + c.s : to - c.s, x = c.dir * c.x; a.copy(onDeck(u, x, .1)); b.copy(onDeck(u + c.dir, x + (dt ? c.dir * step / dt / Math.max(c.now, 5) : 0), .1)).sub(a).normalize(); side.crossVectors(up, b).normalize(); M.makeBasis(side, top.crossVectors(b, side), b).setPosition(a); c.m.setMatrixAt(c.i, M);
+      want = Math.min(want, toll(c, c.dir > 0 ? from + c.s : to - c.s)); c.now += clamp(want - c.now, -4 * dt, 1.6 * dt); c.s = (c.s + c.now * dt) % LEN; const step = clamp(c.lane - c.x, -1.3 * dt, 1.3 * dt); c.x += step;
+      const u = c.dir > 0 ? from + c.s : to - c.s, x = c.dir * across(c, u, c.x); a.copy(onDeck(u, x, .1)); b.copy(onDeck(u + c.dir, c.dir * across(c, u + c.dir, c.x) + (dt ? c.dir * step / dt / Math.max(c.now, 5) : 0), .1)).sub(a).normalize(); side.crossVectors(up, b).normalize(); M.makeBasis(side, top.crossVectors(b, side), b).setPosition(a); c.m.setMatrixAt(c.i, M);
       const h = c.len / 2 + .12; for (let k = 0; k < 4; k++) { const f = k < 2 ? h : -h, sx = (k % 2 ? 1 : -1) * c.w; lp.setXYZ(n * 4 + k, a.x + b.x * f + side.x * sx, a.y + b.y * f + c.y[k < 2 ? 0 : 1], a.z + b.z * f + side.z * sx); }
     });
     g.children.forEach(m => { if (m.isInstancedMesh) m.instanceMatrix.needsUpdate = true; }); lp.needsUpdate = true;

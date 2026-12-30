@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { traffic } from './cars.js';
+import { buildShore, road as wholeRoad } from './shore.js';
 import { AXIS, Beams, U, bounce, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
 
 export const TOWER = 579.12, BENT = 1127.76, ANCHOR = 1262;           // metres from midspan (3,800 ft main span, 1,800 ft side spans)
@@ -22,7 +23,9 @@ const S_PIERS = [-1395, -1485, -1580, -1680, -1850, -2020, -2120, -2215, -2310, 
 const N_PIERS = [1395, 1485, 1580, 1680, 1780, 1880, 1980, 2080, 2180, 2280, 2375];
 const depth = u => { const a = Math.abs(u); if (a < ANCHOR) return 11.6; let d = clamp((deckY(u) - 3) * .34, 3, 10.5); for (const p of [-1680, -1850, -2020]) d += 5.5 * Math.exp(-(((u - p) / 20) ** 2)); return d; };
 
-export function buildBridge() {
+export const WAY = wholeRoad(SOUTH, NORTH, onDeck);   // the same road, with Interstate 75 at both ends
+
+export function buildBridge(small) {
   const g = new THREE.Group(); g.rotation.y = -AXIS; const R = rng(7);
   const green = new THREE.MeshStandardMaterial({ color: 0x1f7354, roughness: .6 }); bounce(green);   // paint matched to the Freighter Cam's daylight pictures: green steel, golden ivory towers
   const speck = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 170 + R() * 85 | 0; c.fillStyle = `rgba(${v},${v - 4},${v - 10},.22)`; c.fillRect(R() * w, R() * h, 1 + R() * 14, 1 + R() * 3); } for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(80,66,50,${.03 + R() * .08})`; c.fillRect(R() * w, 0, 1 + R() * 5, h * (.3 + R() * .7)); } });
@@ -71,7 +74,7 @@ export function buildBridge() {
 
   // Roadway: one ribbon with a kerb profile, lane paint, and pools of lamp light after dark
   const prof = w => [[-w, -1.5], [-w, 1.0], [-w + .35, 1.0], [-w + .35, .1], [w - .35, .1], [w - .35, 1.0], [w, 1.0], [w, -1.5]], pos = [], uv = [], idx = [], N = 420;
-  for (let i = 0; i <= N; i++) { const u = lerp(SOUTH - 12, NORTH + 12, i / N), p = prof(half(u) + .5); p.forEach(([x, y]) => { pos.push(x + drift(u), deckY(u) + y, -u); uv.push(x, u); }); if (i < N) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
+  for (let i = 0; i <= N; i++) { const u = lerp(SOUTH - 1, NORTH + 1, i / N), p = prof(half(u) + .5); p.forEach(([x, y]) => { pos.push(x + drift(u), deckY(u) + y, -u); uv.push(x, u); }); if (i < N) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); const flat = rg.toNonIndexed(); flat.computeVertexNormals();
   const road = new THREE.MeshStandardMaterial({ color: 0x3c4043, roughness: .9, side: THREE.DoubleSide });
   road.onBeforeCompile = sh => { sh.uniforms.uLamp = U.uLamp;
@@ -129,7 +132,7 @@ export function buildBridge() {
   g.add(poles.build(thin(new THREE.MeshStandardMaterial({ color: 0x9aa3a6, roughness: .5, metalness: .4 }), .15), { cast: false }), lights(L));
 
   // ── Traffic: for looks only, not live data (cars.js) ──
-  const cars = traffic({ from: SOUTH, to: NORTH, onDeck }); g.add(cars); g.userData.update = cars.userData.update; g.userData.cars = cars.userData.cars;
+  const cars = traffic({ from: WAY.from, to: WAY.to, onDeck: WAY.on, plaza: WAY.plaza }); g.add(buildShore(small), cars); g.userData.update = cars.userData.update; g.userData.cars = cars.userData.cars;
   return g;
 }
 const LAMP_STEP = 52;

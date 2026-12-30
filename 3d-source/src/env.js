@@ -105,7 +105,7 @@ export class Environment {
     // Shadows cover what the camera is looking at, snapped so their edges don't crawl
     const s = clamp(radius * .9, 160, 2600), sc = this.sun.shadow.camera; if (Math.abs(sc.right - s) > s * .06) { sc.left = sc.bottom = -s; sc.right = sc.top = s; sc.updateProjectionMatrix(); this.sun.shadow.normalBias = s / 900; }
     const tx = s * 2 / 4096 * 8; this.sun.target.position.set(Math.round(focus.x / tx) * tx, 0, Math.round(focus.z / tx) * tx); this.sun.target.updateMatrixWorld();
-    this.sun.update(); this.sky.update(); { const k = (smooth(1, 14, el) * .9 + .1) * (1 - .42 * smooth(.45, 1, cloud)); this.fog.uniforms.get('uWB').value.set(lerp(1, .82, k), 1, lerp(1, 1.26, k)); }   // a camera's white balance takes the yellow off daylight, less so at sunset
+    this.sun.update(); this.sky.update(); { const k = (smooth(1, 14, el) * .9 + .1) * (1 - .42 * smooth(.45, 1, cloud)); this.fog.uniforms.get('uWB').value.set(lerp(1, .88, k), 1, lerp(1, 1.13, k)); }   // a camera's white balance takes the yellow off daylight, less so at sunset
     this.sun.intensity = block; this.sun.visible = el > -1.2;
     const irr = this.sky.sh.coefficients[0], skyE = new THREE.Color(irr.x, irr.y, irr.z).multiplyScalar(.886227), sunE = this.sun.color.clone().multiplyScalar(this.sun.visible ? Math.max(0, this.sunLocal.y) : 0);
     const grey = (skyE.r + skyE.g + skyE.b) / 3 + (sunE.r + sunE.g + sunE.b) / 3 * .55, overcast = smooth(.45, 1, cloud);

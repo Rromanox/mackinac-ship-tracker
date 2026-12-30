@@ -1,6 +1,6 @@
 // The lake: mirrored scene stretched by real wave slopes (that is what draws the long light columns at night), over water that turns teal in the shallows
 import * as THREE from 'three';
-import { U, clamp, rng } from './util.js';
+import { U, clamp, lerp, rng, smooth } from './util.js';
 
 function slopes(size = 512) {   // tileable wave slopes: a sum of sines on whole wave numbers
   const r = rng(11), d = new Float32Array(size * size * 4), w = []; let vx = 0;
@@ -25,11 +25,11 @@ export class Water {
     for (let i = 0; i < S; i++) ix.push(0, 1 + (i + 1) % S, 1 + i); for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < S; i++) { const a = 1 + k * S + i, b = 1 + k * S + (i + 1) % S; ix.push(a, b, a + S, b, b + S, a + S); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix);
     this.u = { uRefl: { value: this.rt.texture }, uR8: { value: this.v8.texture }, uR64: { value: this.v64.texture }, uRH: { value: size }, uVP: { value: new THREE.Matrix4() }, uSl: { value: slopes() }, uTime: U.uTime, uWind: { value: 8 }, uDir: { value: new THREE.Vector2(1, 0) }, uF: { value: new THREE.Vector2(1, 1) },
-      uSunL: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uE: { value: new THREE.Color() }, uFoamE: { value: new THREE.Color() }, uH: { value: land.nearTex }, uHB: { value: land.nearBox }, uHF: { value: land.farTex }, uHFB: { value: land.farBox }, uMaxR: { value: 100 }, uFrame: { value: 0 },
+      uSunL: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uE: { value: new THREE.Color() }, uFoamE: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uH: { value: land.nearTex }, uHB: { value: land.nearBox }, uHF: { value: land.farTex }, uHFB: { value: land.farBox }, uMaxR: { value: 100 }, uFrame: { value: 0 },
       uWake: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uWakeD: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, toneMapped: false, defines: { TAPS: taps },
       vertexShader: 'centroid varying vec3 vW; varying float vZ; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vec4 v = viewMatrix * w; vZ = -v.z; gl_Position = projectionMatrix * v; }',
-      fragmentShader: `precision highp float; centroid varying vec3 vW; varying float vZ; uniform sampler2D uRefl,uR8,uR64; uniform float uRH; uniform sampler2D uSl,uH,uHF; uniform mat4 uVP; uniform float uTime,uWind,uMaxR,uFrame; uniform vec2 uDir,uF; uniform vec3 uSunL,uSunC,uE,uFoamE; uniform vec4 uHB,uHFB; uniform vec4 uWake[8]; uniform vec4 uWakeD[8];
+      fragmentShader: `precision highp float; centroid varying vec3 vW; varying float vZ; uniform sampler2D uRefl,uR8,uR64; uniform float uRH; uniform sampler2D uSl,uH,uHF; uniform mat4 uVP; uniform float uTime,uWind,uMaxR,uFrame; uniform vec2 uDir,uF; uniform vec3 uSunL,uSunC,uE,uFoamE,uDeep; uniform vec4 uHB,uHFB; uniform vec4 uWake[8]; uniform vec4 uWakeD[8];
         vec2 sl(vec2 p, float L, vec2 v, float a){ float c = cos(a), s = sin(a); mat2 m = mat2(c, -s, s, c); vec2 q = texture2D(uSl, (m * (p - v * uTime)) / L).xy; return q * m; }
         float hash(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
         float shoreDist(vec2 p){ float o = 1200.; vec2 a = (p - uHB.xy) / uHB.zw; vec2 e = min(a, 1. - a); if (min(e.x, e.y) > .005) o = -texture2D(uH, a).r * 20.; else { a = (p - uHFB.xy) / uHFB.zw; e = min(a, 1. - a); if (min(e.x, e.y) > .001) o = -texture2D(uHF, a).r * 20.; } return o; }
@@ -54,7 +54,7 @@ export class Water {
           for (int i = 0; i < TAPS; i++) { float t = (float(i) + j) / float(TAPS); float e = (t * 2. - .65) * sig * 1.7; float k = exp(-e * e / (sig * sig * 2.4 + 1e-6)); vec2 o = vec2(sw * gz * 2.2, -(abs(sv) * .7 + max(e, -.3 * sig) + sig * .25) * 2.) * uF * .5; o.x += (fract(t * 7.3 + j) - .5) * sig * gz * 1.6 * uF.x; vec2 q = clamp(uv + o, vec2(.002), vec2(.998)); R += refl(q, lod, row) * k; W += k; }
           R /= W;
           float dep = 1. - exp(-sd / 170.); vec3 alb = mix(vec3(.055, .20, .185), vec3(.0045, .030, .052), dep); alb = mix(alb, vec3(.10, .23, .23), turb * .28); alb += vec3(.16,.15,.10) * exp(-sd / 14.);
-          float peak = clamp(dot(s, -Vh) * 3., -.3, 1.); vec3 body = alb * uE / 3.14159 * (1. + peak * 1.2);
+          float peak = clamp(dot(s, -Vh) * 3., -.3, 1.); vec3 body = alb * uE / 3.14159 * (1. + peak * 1.2) + uDeep * mix(vec3(1.7, 1.9, 1.5), vec3(1.), dep) * (.55 + .45 * gust) * (1. + peak * 1.6 + turb * 1.2);
           vec3 Hh = normalize(uSunL + V); float nh = max(dot(N, Hh), 1e-3); float a2 = max(sig * sig * 1.2, .0006); float c2 = nh * nh; float Dg = exp((c2 - 1.) / (a2 * c2)) / (3.14159 * a2 * c2 * c2); vec3 glint = uSunC * step(0., uSunL.y) * min(Dg * F / (4. * max(cv, .08) + .1), 14.) * smoothstep(0., .03, uSunL.y);
           vec3 col = mix(body, R, F) + glint * .6;
           float crest = smoothstep(2.1, 3.2, (texture2D(uSl, (p - d * uTime * 3.) / 61.).x + texture2D(uSl, (p - d * uTime * 2.) / 17.).x) * .8 + gust * .6) * smoothstep(.45, 1., w) * smoothstep(3500., 300., D);
@@ -71,6 +71,6 @@ export class Water {
     this.mesh.position.set(camera.position.x, 0, camera.position.z);
   }
   resize(s) { this.rt.setSize(s, s); this.v8.setSize(s, s / 8 | 0); this.v64.setSize(s / 2 | 0, s / 64 | 0); this.u.uRH.value = s; }
-  light(env) { const u = this.u; u.uSunL.value.copy(env.sunLocal); u.uSunC.value.copy(env.sun.color).multiplyScalar(env.sun.visible ? env.block : 0); u.uE.value.copy(env.sunE).add(env.skyE); u.uFoamE.value.copy(u.uE.value); u.uWind.value = env.wx.wind; u.uMaxR.value = 60 / env.exposure * (1 + 2 * env.night); }
+  light(env) { const u = this.u; u.uSunL.value.copy(env.sunLocal); u.uSunC.value.copy(env.sun.color).multiplyScalar(env.sun.visible ? env.block : 0); u.uE.value.copy(env.sunE).add(env.skyE); u.uFoamE.value.copy(u.uE.value); { const k = (1 - smooth(4, 14, env.el)) * lerp(1, .42, env.night) / env.exposure; u.uDeep.value.setRGB(.0105 * k, .0225 * k, .036 * k); } /* the blue of the lake itself when the sun is low: seen from above there is little sky in it, and it must not go black */ u.uWind.value = env.wx.wind; u.uMaxR.value = 60 / env.exposure * (1 + 2 * env.night); }
   wakes(list) { for (let i = 0; i < 8; i++) { const s = list[i], a = this.u.uWake.value[i], b = this.u.uWakeD.value[i]; if (!s) { a.w = 0; continue; } a.set(s.x, s.z, s.dir, clamp(s.v, 0, 11)); b.set(s.L, s.B, 0, 0); } }
 }
