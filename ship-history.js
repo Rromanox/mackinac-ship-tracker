@@ -64,14 +64,34 @@ function pack(ships, passes, hide = () => false, now = Date.now()) {
 
 // The weather of each hour, in the words of Open-Meteo's `current` answer: [{ t, temperature_2m, weather_code, ... }, ...]
 const PAST_WEATHER = 'https://api.open-meteo.com/v1/forecast?latitude=45.815&longitude=-84.728&hourly=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,snow_depth&past_hours=25&forecast_hours=1&timeformat=unixtime&wind_speed_unit=mph&temperature_unit=fahrenheit';
+async function fromOpenMeteo() {
+  const r = await fetch(PAST_WEATHER, { signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error('Open-Meteo HTTP ' + r.status);
+  const { time, ...v } = (await r.json()).hourly; return time.map((t, i) => Object.assign({ t: t * 1000 }, ...Object.keys(v).map(k => ({ [k]: v[k][i] }))));
+}
+// Open-Meteo often turns Render's shared address away. Then: what the nearest airports reported through the day (National Weather Service)
+const AIRPORTS = ['KMCD', 'KPLN', 'KCIU'];   // Mackinac Island, Pellston, Kinross: nearest first
+async function fromAirports(now) {
+  const { blend } = await import('./site-weather.mjs'), start = new Date(now - KEEP - 2 * HOUR).toISOString().slice(0, 19) + 'Z';
+  const all = await Promise.all(AIRPORTS.map(id => fetch(`https://api.weather.gov/stations/${id}/observations?start=${encodeURIComponent(start)}&limit=200`, { headers: { 'User-Agent': 'ship-page-weather', Accept: 'application/geo+json' }, signal: AbortSignal.timeout(8000) })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => j.features.map(f => f.properties)).catch(() => []))), out = [];
+  // The island's thermometer often goes quiet at night. Kinross then stays near what the water's edge has; Pellston lies in a cold hollow, so it comes last
+  const warm = t => [all[0], all[2], all[1]].map(l => l.filter(o => Number.isFinite(o.temperature?.value) && Math.abs(Date.parse(o.timestamp) - t) < 50 * 60e3).sort((a, b) => Math.abs(Date.parse(a.timestamp) - t) - Math.abs(Date.parse(b.timestamp) - t))[0]).find(Boolean);
+  for (let t = Math.floor(now / HOUR) * HOUR - KEEP; t <= now; t += HOUR) {
+    const off = o => Math.abs(Date.parse(o.timestamp) - t), at = all.map(l => l.reduce((b, o) => off(o) < 50 * 60e3 && (!b || off(o) < off(b)) ? o : b, null)), base = warm(t); if (!base) continue;
+    const windy = at.find(o => o && Number.isFinite(o.windSpeed?.value)), mph = v => Number.isFinite(v?.value) ? v.value / 1.609344 : 0, wind = mph(windy?.windSpeed);
+    const c = blend({ temperature_2m: base.temperature.value * 1.8 + 32, weather_code: 2, cloud_cover: 50, wind_speed_10m: wind, wind_gusts_10m: Math.max(wind, mph(windy?.windGust)), wind_direction_10m: windy?.windDirection?.value ?? null, visibility: 24000, snow_depth: null }, at, t);
+    out.push({ t, ...c });
+  }
+  if (out.length < 6) throw new Error('airports: ' + out.length + ' hours'); return out;
+}
 let sky = { at: 0, asked: 0, hours: null };
 async function pastWeather(now = Date.now()) {
   if (now - sky.at > 30 * 60e3 && now - sky.asked > 60e3) {
     sky.asked = now;
-    try { const r = await fetch(PAST_WEATHER, { signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error('HTTP ' + r.status); const { time, ...v } = (await r.json()).hourly; sky.hours = time.map((t, i) => Object.assign({ t: t * 1000 }, ...Object.keys(v).map(k => ({ [k]: v[k][i] })))); sky.at = now; }
+    try { sky.hours = await fromOpenMeteo().catch(e => { console.log('🕰️ past weather from the airports:', e.message); return fromAirports(now); }); sky.at = now; }
     catch (e) { console.error('🕰️ past weather:', e.message); }
   }
   return sky.hours && now - sky.at < 6 * HOUR ? sky.hours : null;
 }
 
-module.exports = { ShipHistory, pack, pastWeather, SAVE_MS: 2 * 60e3 };
+module.exports = { ShipHistory, pack, pastWeather, fromAirports, SAVE_MS: 2 * 60e3 };
