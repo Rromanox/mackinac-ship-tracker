@@ -12,6 +12,9 @@ const NEAR_KM = 100;   // ?near=1, for the 3D view and the chart of the Straits:
 const POSITIONS = new Set([1, 2, 3, 18, 19, 27]), STATIC = new Set([5, 19, 24]);
 const clean = s => String(s ?? '').replace(/@.*$/, '').replace(/\s+/g, ' ').trim() || null;
 const isBoat = m => Number.isInteger(m) && m >= 200000000 && m < 800000000;   // not shore stations, buoys or aircraft
+// Sailboats and yachts stay off the website. Many small boats never say what they are: those count as pleasure boats when
+// they use the simple small-craft transmitter (class B) or a number from the 338 series, which US pleasure boats get
+const isPleasure = b => b.type === 36 || b.type === 37 || !b.type && (b.classB || Math.floor(b.mmsi / 1e6) === 338);
 const number = v => (v === '' || v == null || !isFinite(v) ? null : +v);
 
 class AllBoats {
@@ -25,7 +28,7 @@ class AllBoats {
     const now = Date.now(); at = Math.min(at || now, now);
     if (r.lat != null && r.lon != null && Math.abs(r.lat) <= 90 && Math.abs(r.lon) <= 180 && (r.lat || r.lon) && at > b.at)
       Object.assign(b, { lat: r.lat, lon: r.lon, sog: r.sog >= 0 && r.sog < 102 ? r.sog : 0, cog: r.cog >= 0 && r.cog < 360 ? r.cog : 0, at, from });
-    for (const k of ['name', 'type', 'destination', 'dimension']) if (r[k] && (at >= b.staticAt || !b[k])) b[k] = r[k];
+    for (const k of ['name', 'type', 'destination', 'dimension', 'classB']) if (r[k] && (at >= b.staticAt || !b[k])) b[k] = r[k];
     if (r.name || r.dimension) b.staticAt = Math.max(b.staticAt, at);
   }
   // One message as AIS-catcher sends it, before anything is filtered out
@@ -35,6 +38,7 @@ class AllBoats {
     if (POSITIONS.has(m.type)) Object.assign(r, { lat: number(m.lat), lon: number(m.lon), sog: m.type === 27 && m.speed === 63 ? null : number(m.speed ?? m.sog), cog: number(m.course ?? m.cog) });
     r.name = clean(m.shipname);
     if (STATIC.has(m.type)) Object.assign(r, { type: m.shiptype || null, destination: clean(m.destination), dimension: size ? { A: m.to_bow || 0, B: m.to_stern || 0, C: m.to_port || 0, D: m.to_starboard || 0 } : null });
+    r.classB = m.type === 18 || m.type === 19 || m.type === 24;
     this.put(m.mmsi, typeof m.rxuxtime === 'number' ? m.rxuxtime * 1000 : 0, r, 'antenna');
   }
   // AISHub's answer: [{ ERROR, RECORDS, … }, [vessel, …]]
@@ -72,7 +76,7 @@ class AllBoats {
     for (const [m, b] of this.boats) { if (now - Math.max(b.at, b.staticAt) > KEEP_MS) this.boats.delete(m); else if (b.at && now - b.at <= KEEP_MS) out.set(m, b); }
     // The ships the live map always had: same place and speed as there, so the two never disagree
     for (const e of this.streamShips()) { const b = out.get(e.mmsi); if (!b || e.at >= b.at - 5000) out.set(e.mmsi, { ...b, ...e, name: e.name || (b && b.name), type: e.shipType || (b && b.type), destination: e.destination || (b && b.destination), dimension: e.dimension || (b && b.dimension), from: 'antenna' }); }
-    return [...out.values()].filter(b => !near || b.from === 'antenna' || this.near(b)).map(b => { const name = b.name && b.name !== 'Unknown' ? b.name : this.nameOf(b.mmsi);
+    return [...out.values()].filter(b => !isPleasure(b) && (!near || b.from === 'antenna' || this.near(b))).map(b => { const name = b.name && b.name !== 'Unknown' ? b.name : this.nameOf(b.mmsi);
       return { mmsi: b.mmsi, name: name || 'Unnamed boat', shipType: b.type || null, lat: +b.lat.toFixed(5), lon: +b.lon.toFixed(5), sog: b.sog, cog: b.cog, destination: b.destination || null, dimension: b.dimension || null, ageSec: Math.max(0, Math.round((now - b.at) / 1000)), from: b.from }; });
   }
   status() { const h = this.hub; return { configured: h.configured, lastAnswerSecondsAgo: h.answeredAt && Math.round((Date.now() - h.answeredAt) / 1000), boats: h.boats, error: h.error }; }

@@ -40,17 +40,17 @@
     const box0 = chart.getBoundingClientRect(); chart.querySelectorAll('.place').forEach(p => { const a = p.getBoundingClientRect(), q = [a.left - box0.left, a.top - box0.top, a.right - box0.left, a.bottom - box0.top]; const off = q[0] < 0 || q[2] > W || taken.concat(top).some(r => q[0] < r[2] && q[2] > r[0] && q[1] < r[3] && q[3] > r[1]); p.style.visibility = off ? 'hidden' : ''; if (!off) taken.push(q); });
   }
   function draw(ships) {
-    near = ships.filter(s => s.ageSec < 1200 && s.lon > BOX.w && s.lon < BOX.e && s.lat > BOX.s && s.lat < BOX.n).map(s => ({ s, mi: miles(s.lat, s.lon), x: X(s.lon), y: Y(s.lat), little: isLittle(s) })).sort((a, b) => a.mi - b.mi);
+    near = ships.filter(s => s.sog > .5 && s.ageSec < 1200 && s.lon > BOX.w && s.lon < BOX.e && s.lat > BOX.s && s.lat < BOX.n).map(s => ({ s, mi: miles(s.lat, s.lon), x: X(s.lon), y: Y(s.lat), little: isLittle(s) })).sort((a, b) => a.mi - b.mi);
     const seen = new Set();
     near.forEach(v => {
-      const { s } = v, id = s.mmsi || s.name, moves = s.sog >= .5, dir = moves ? (Math.sin(s.cog * Math.PI / 180) >= 0 ? 'east' : 'west') : 'still', toBridge = moves && (s.lon > LON ? dir === 'west' : dir === 'east'); seen.add(id);
+      const { s } = v, id = s.mmsi || s.name, moves = s.sog > .5, dir = moves ? (Math.sin(s.cog * Math.PI / 180) >= 0 ? 'east' : 'west') : 'still', toBridge = moves && (s.lon > LON ? dir === 'west' : dir === 'east'); seen.add(id);
       let a = marks.get(id); if (!a) { a = make('a'); a.append(make('i'), make('span')); a.lastChild.append(make('b'), ''); marks.set(id, a); chart.append(a); }
       a.className = 'vessel ' + dir + (v.little ? ' little' : ''); a.href = '/passages?ship=' + encodeURIComponent(s.name); a.style.left = v.x + '%'; a.style.top = v.y + '%'; if (a.dataset.k !== String(moves)) { a.firstChild.innerHTML = moves ? HULL : STILL; a.dataset.k = moves; }
       a.firstChild.firstChild.style.transform = moves ? 'rotate(' + (s.cog - 90) + 'deg)' : ''; v.t = a.lastChild; v.t.firstChild.textContent = s.name; v.t.lastChild.textContent = Units.far(v.mi) + ', ' + (moves ? s.sog.toFixed(0) + ' knots' : 'stopped');
       a.setAttribute('aria-label', s.name + ', ' + Units.farWords(v.mi, 1) + ' from the bridge, ' + (moves ? (toBridge ? 'heading for the bridge' : 'heading away') + ' at ' + s.sog.toFixed(0) + ' knots' : 'stopped'));
     });
     marks.forEach((a, id) => { if (!seen.has(id)) { a.remove(); marks.delete(id); } });
-    count.textContent = near.length ? near.length + (near.length === 1 ? ' boat' : ' boats') + ' near the bridge now' : 'No boats near the bridge now'; names();
+    count.textContent = near.length ? near.length + (near.length === 1 ? ' boat' : ' boats') + ' moving near the bridge now' : 'No boats moving near the bridge now'; names();
   }
   async function load() { try { const r = await fetch('/api/boats?near=1', { cache: 'no-store' }); if (r.ok) draw((await r.json()).ships || []); } catch (e) { /* keep the last picture */ } setTimeout(load, EVERY); }
   const center = () => { scroll.scrollLeft = c[0] / 2427 * scroll.scrollWidth - scroll.clientWidth / 2; }; center();

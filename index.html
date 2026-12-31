@@ -36,7 +36,8 @@
         .panel-body { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line) transparent; min-height:0; } .collapsed .panel-body { display:none; }
         .quiet { padding:.375rem 1.125rem .875rem; color:var(--soft); }
 
-        .group { margin:0 0 1.125rem; } .group > h2 { font:600 .98rem/1.4 Overpass,sans-serif; color:var(--soft); padding:4px 1.125rem 4px; }
+        .list-all { display:block; width:calc(100% - 2.25rem); min-height:2.75rem; margin:0 1.125rem 1rem; border:0; border-radius:.5rem; background:var(--raise); font-weight:600; } .list-all[hidden] { display:none; } .list-all:hover { background:#1b5272; } .list-all[aria-expanded=true] { position:sticky; bottom:.5rem; z-index:1; box-shadow:0 0 0 .3rem #0a2436, 0 .6rem 0 .3rem #0a2436; }
+        .group { margin:0 0 .75rem; } .group > h2 { font:600 .98rem/1.4 Overpass,sans-serif; color:var(--soft); padding:4px 1.125rem 4px; }
         .row { display:grid; grid-template-columns:1.375rem minmax(0,1fr) auto; gap:0 .75rem; align-items:center; width:100%; padding:.562rem 1.125rem .5rem; background:none; border:0; text-align:left; line-height:1.3; transition:background-color .15s ease; } .row:hover { background:rgba(124,201,234,.09); } .row:focus-visible { outline-offset:-3px; }
         .row b { display:block; font:800 1.4rem/1.02 var(--sign); overflow-wrap:anywhere; } .row small { font-size:.92rem; color:var(--soft); } .row .far { text-align:right; white-space:nowrap; font-weight:600; } .row .far small { display:block; font-weight:400; } .row .far .soon { color:var(--text); }
         .hull { width:.875rem; height:1.75rem; display:block; fill:var(--soft); } .hull.e { fill:var(--east); } .hull.w { fill:var(--west); } .dot { display:block; width:.875rem; height:.875rem; border-radius:50%; border:3px solid var(--soft); } .dot.near { border-color:var(--hull); } .mark { display:grid; place-items:center; width:1.375rem; height:2rem; } .mark .hull { height:1.625rem; width:.812rem; }
@@ -93,6 +94,7 @@
         </button></h1>
         <div class="panel-body" id="panelBody">
             <div id="shipList"><p class="quiet">Listening for ships.</p></div>
+            <button type="button" class="list-all" id="listAll" aria-controls="shipList" aria-expanded="false" hidden></button>
             <p class="panel-note" id="listMax" hidden>These are the closest ones. The rest are on the map: tap one to see her details.</p>
             <a class="last" id="lastPass" hidden></a>
             <div class="panel-note"><span id="connectionStatus">Connecting...</span>. Last report <span id="lastUpdate">not yet</span>.<br><span id="aisCount">0</span> reports since you opened this page, <span id="mapShipCount">0</span> on the map.<br>Heard by our own antenna, and farther out by AISHub, a few minutes behind.</div>
@@ -108,7 +110,6 @@
     <div class="map-legend" id="legend">
         <span><svg class="hull w" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>To Lake Michigan</span>
         <span><svg class="hull e" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>To Lake Huron</span>
-        <span><i class="dot still"></i>Stopped</span>
         <span><i class="dot near"></i><span id="nearWords">Within 3 miles of the bridge</span></span>
         <span class="depth">Shallow<i></i>Deep</span>
     </div>
@@ -347,7 +348,7 @@
         const point = (lat, lon, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lon, lat] } });
         const line = (coordinates, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
         const all = features => ({ type: 'FeatureCollection', features });
-        const moving = s => s.speed >= 0.5, side = s => !moving(s) ? 'still' : Math.sin(s.course * Math.PI / 180) >= 0 ? 'e' : 'w', colour = s => ({ e: EAST, w: WEST, still: STILL })[side(s)];
+        const moving = s => s.speed > 0.5, side = s => !moving(s) ? 'still' : Math.sin(s.course * Math.PI / 180) >= 0 ? 'e' : 'w', colour = s => ({ e: EAST, w: WEST, still: STILL })[side(s)];
         const closing = s => moving(s) && s.direction === 'Approaching';
 
         function mapStyle() {
@@ -502,6 +503,8 @@
         }
         function placeShip(ship) {
             if (!Number.isFinite(ship.lat) || !Number.isFinite(ship.lon) || !ship.lat || !ship.lon) return;
+            // Only boats under way are shown: one that stops leaves the map and comes back when she moves. Pleasure boats are left out (the 338 numbers belong to US ones)
+            if (!moving(ship) || /^(Sailboat|Pleasure boat)$/.test(ship.type) || ship.type === 'Vessel' && /^338/.test(ship.mmsi) && !(shipStaticData[ship.mmsi] || {}).work) { if (seen.has(ship.mmsi)) forgetShip(ship.mmsi); return; }
             const now = Date.now(), old = seen.get(ship.mmsi), v = { ship, at: now, dLat: 0, dLon: 0, trail: old ? old.trail : [] };
             if (old) { const was = shown(old, now), is = shown(v, now); if (Math.abs(was[0] - is[0]) < .02 && Math.abs(was[1] - is[1]) < .03) { v.dLat = was[0] - is[0]; v.dLon = was[1] - is[1]; } }
             const end = v.trail[v.trail.length - 1]; if (moving(ship) && (!end || Math.hypot(end[0] - ship.lon, end[1] - ship.lat) > .0004)) { v.trail.push([ship.lon, ship.lat]); if (v.trail.length > 240) v.trail.shift(); }
@@ -596,7 +599,7 @@
         const HULL_SVG = c => '<svg class="hull ' + c + '" viewBox="0 0 14 28" aria-hidden="true"><path d="M7 1C10.6 5 12 8.4 12 12V26H2V12C2 8.4 3.4 5 7 1Z"/></svg>';
         const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], rows = new Map(), past = new Map(), fresh = new Map();
         const heard = t => { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); return s < 60 ? s + ' sec ago' : Math.floor(s / 60) + ' min ago'; };
-        const miText = s => { return Units.far(kmToMiles(s.distance)); };
+        const miText = s => { return Units.far(kmToMiles(s.away)); };
         const fmtDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Detroit', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
         function makeRow(mmsi) {
@@ -607,15 +610,15 @@
         function fillRow(r, s) {
             const st = shipStaticData[s.mmsi] || {}, k = side(s), look = k + Math.round(s.course / 5);
             if (r.look !== look) { r.look = look; r.mark.innerHTML = k === 'still' ? '<i class="dot"></i>' : HULL_SVG(k); if (k !== 'still') r.mark.firstChild.style.transform = 'rotate(' + Math.round(s.course) + 'deg)'; }
-            const eta = closing(s) && (goesThruBridge(s) || s.distance < 65) ? calculateETA(s.distance, s.speed) : null, fresh_ = fresh.get(s.mmsi) > Date.now();
+            const eta = closing(s) && (goesThruBridge(s) || s.away < 65) && s.away / 1.852 / s.speed < 24 ? calculateETA(s.away, s.speed) : null, fresh_ = fresh.get(s.mmsi) > Date.now();
             setText(r.name, s.name); setText(r.sub, (fresh_ ? 'Just appeared, ' : '') + (k === 'still' ? 'stopped' : (k === 'e' ? 'eastbound' : 'westbound') + ' at ' + s.speed.toFixed(1) + ' knots')); r.sub.className = fresh_ ? 'new' : '';
             if (!fresh_ && r.sub.textContent) setText(r.sub, r.sub.textContent[0].toUpperCase() + r.sub.textContent.slice(1));
-            setText(r.mi, miText(s)); setText(r.eta, s.distance < 5 && moving(s) && !eta ? 'at the bridge' : eta ? 'about ' + eta : closing(s) ? 'to the bridge' : 'from the bridge'); r.eta.className = eta ? 'soon' : '';
+            setText(r.mi, miText(s)); setText(r.eta, s.away < 5 && moving(s) && !eta ? 'at the bridge' : eta ? 'about ' + eta : closing(s) ? 'to the bridge' : 'from the bridge'); r.eta.className = eta ? 'soon' : '';
             const open = picked === s.mmsi; r.box.classList.toggle('open', open); r.b.setAttribute('aria-expanded', open);
             if (!open) { if (r.more) { r.more.remove(); r.more = null; } return; }
             if (!r.more) { r.more = el('div', 'more'); r.thru = el('p', 'thru', 'Her route goes through the Straits'); r.dl = el('dl'); r.past = el('div', 'past'); r.acts = el('div', 'more-acts'); r.acts.append(Alerts.button(s.name, 'share-b'), Share.button('Share ' + s.name, () => Share.ship(s.name))); r.more.append(r.thru, r.dl, r.acts, r.past); r.box.append(r.more); r.dd = {}; showPast(r, s.name); }
             r.thru.hidden = !goesThruBridge(s);
-            const facts = { Going: st.destination ? 'to ' + st.destination : null, Type: s.type === 'Vessel' ? null : s.type, Size: st.length && st.width ? Units.long(st.length).replace(/ .*/, '') + ' × ' + Units.long(st.width) : null, Heading: moving(s) ? POINTS[Math.round(s.course / 45) % 8] + ', ' + Math.round(s.course) + '°' : null, Distance: Units.far(kmToMiles(s.distance), 1) + ' from the bridge', Heard: heard(s.lastUpdate) };
+            const facts = { Going: st.destination ? 'to ' + st.destination : null, Type: s.type === 'Vessel' ? null : s.type, Size: st.length && st.width ? Units.long(st.length).replace(/ .*/, '') + ' × ' + Units.long(st.width) : null, Heading: moving(s) ? POINTS[Math.round(s.course / 45) % 8] + ', ' + Math.round(s.course) + '°' : null, Distance: Units.far(kmToMiles(s.away), 1) + ' from the bridge', Heard: heard(s.lastUpdate) };
             for (const f in facts) { let d = r.dd[f]; if (!facts[f]) { if (d) { d.previousSibling.remove(); d.remove(); delete r.dd[f]; } continue; } if (!d) { d = r.dd[f] = el('dd'); const after = Object.keys(facts).slice(Object.keys(facts).indexOf(f) + 1).map(x => r.dd[x]).find(Boolean); const t = el('dt', null, f); if (after) after.previousSibling.before(t, d); else r.dl.append(t, d); } setText(d, facts[f]); }
         }
         // Her history from the pass log: the newest picture and how often she has come by
@@ -628,22 +631,27 @@
             const a = el('a', null, list.length === 1 ? 'See that pass' : 'See all ' + list.length + (list.length >= 500 ? '+' : '') + ' passes'); a.href = '/passages?ship=' + encodeURIComponent(name);
             p.append('Last passed the bridge ' + fmtDay.format(list[0].at) + '. ', a); r.past.append(p);
         }
-        const LIST_MAX = 200;
+        // The list is short and always in order: the boat closest to the bridge on top, moving up as she comes nearer
+        const LIST_FEW = 6, LIST_MAX = 200; let listAll = false;
         function renderList() {
-            const every = Object.values(allShipsData).filter(s => seen.has(s.mmsi)).sort((a, b) => a.distance - b.distance), list = $('shipList');
-            const ships = every.filter((s, i) => i < LIST_MAX || s.mmsi === picked);   // the closest ones: a summer day has hundreds
-            setText($('panelCount'), every.length ? every.length + (every.length === 1 ? ' ship' : ' ships') : ''); $('listMax').hidden = every.length <= ships.length;
-            if (!ships.length) { if (!list.querySelector('.quiet')) list.replaceChildren(el('p', 'quiet')); setText(list.querySelector('.quiet'), ws && ws.readyState === 1 ? 'No ships in range right now. They appear here as soon as the antenna hears them.' : 'Listening for ships.'); rows.clear(); return; }
-            const groups = [['Heading toward the bridge', ships.filter(closing)], ['Heading away', ships.filter(s => moving(s) && !closing(s))], ['Stopped', ships.filter(s => !moving(s))]].filter(g => g[1].length);
+            const now = Date.now(), every = Object.values(allShipsData).filter(s => seen.has(s.mmsi)), list = $('shipList');
+            every.forEach(s => { s.away = calculateDistance(BRIDGE_LAT, BRIDGE_LON, ...shown(seen.get(s.mmsi), now)); }); every.sort((a, b) => a.away - b.away);   // where she is now, not at her last report
+            const ships = every.filter((s, i) => i < (listAll ? LIST_MAX : LIST_FEW) || s.mmsi === picked), more = $('listAll');
+            more.hidden = every.length <= LIST_FEW; more.setAttribute('aria-expanded', listAll); setText(more, listAll ? 'Show fewer' : 'Show ' + (every.length - ships.length) + ' more'); if (!listAll && every.length === ships.length) more.hidden = true;
+            setText($('panelCount'), every.length ? every.length + (every.length === 1 ? ' ship' : ' ships') : ''); $('listMax').hidden = !listAll || every.length <= ships.length;
+            if (!ships.length) { if (!list.querySelector('.quiet')) list.replaceChildren(el('p', 'quiet')); setText(list.querySelector('.quiet'), ws && ws.readyState === 1 ? 'No boats are moving right now. They appear here as soon as they get under way.' : 'Listening for ships.'); rows.clear(); return; }
+            const groups = [['Closest to the bridge first', ships]];
             const order = groups.map(g => g[0] + ':' + g[1].map(s => s.mmsi)).join('|');
             ships.forEach(s => { if (!rows.has(s.mmsi)) rows.set(s.mmsi, makeRow(s.mmsi)); fillRow(rows.get(s.mmsi), s); });
             if (list.dataset.order !== order || !list.querySelector('.group')) {
-                const focus = document.activeElement; list.dataset.order = order;
+                const focus = document.activeElement, slide = !calm.matches && !document.hidden && list.querySelector('.group'), was = new Map(); if (slide) rows.forEach((r, m) => { if (r.box.isConnected) was.set(m, r.box.getBoundingClientRect().top); }); list.dataset.order = order;
                 list.replaceChildren(...groups.map(([title, g]) => { const d = el('div', 'group'); d.append(el('h2', null, title), ...g.map(s => rows.get(s.mmsi).box)); return d; }));
                 if (focus && focus !== document.activeElement && list.contains(focus)) focus.focus({ preventScroll: true });
+                if (slide) ships.forEach(s => { const r = rows.get(s.mmsi), a = was.get(s.mmsi), by = a === undefined ? 0 : a - r.box.getBoundingClientRect().top; if (a === undefined) r.box.animate([{ opacity: 0 }, { opacity: 1 }], 400); else if (Math.abs(by) > 1) r.box.animate([{ transform: 'translateY(' + by + 'px)' }, { transform: 'none' }], { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
             }
             rows.forEach((r, m) => { if (!allShipsData[m] || !ships.some(s => s.mmsi === m)) rows.delete(m); });
         }
+        $('listAll').onclick = () => { listAll = !listAll; renderList(); if (!listAll) $('panelBody').scrollTop = 0; };
         function flagNew(mmsi) { fresh.set(mmsi, Date.now() + 15000); }
 
         function pick(mmsi, fromMap) {
@@ -779,6 +787,7 @@
                 ((await r.json()).ships || []).forEach(b => {
                     const at = now - (b.ageSec + late) * 1000, had = allShipsData[b.mmsi], d = b.dimension || {}, ft = m => m > 0 ? Math.round(m * 3.28084) : null, old = shipStaticData[b.mmsi] || {};
                     if (b.destination || b.dimension) { if (old.destination !== b.destination) routes.delete(b.mmsi); shipStaticData[b.mmsi] = { ...old, destination: b.destination || old.destination || null, length: ft((d.A || 0) + (d.B || 0)) || old.length || null, width: ft((d.C || 0) + (d.D || 0)) || old.width || null }; }
+                    if (b.shipType) (shipStaticData[b.mmsi] ||= {}).work = true;   // she said what she is, and the server lets no pleasure boat through
                     const type = getShipType(b.shipType); if (had && had.type === 'Vessel') had.type = type;
                     if (had && had.lastUpdate >= at - 3000 || now - at > 900000) return;
                     const ship = { mmsi: b.mmsi, name: b.name, lat: b.lat, lon: b.lon, speed: b.sog || 0, course: b.cog || 0, type: type === 'Vessel' && had ? had.type : type, lastUpdate: at };
