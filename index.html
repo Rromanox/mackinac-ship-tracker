@@ -45,7 +45,7 @@
         .more { padding:2px 1.125rem 1rem 3.25rem; } .more dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 1rem; margin:0; font-size:.98rem; } .more dt { color:var(--soft); } .more dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
         .more-acts { display:flex; flex-wrap:wrap; gap:.2rem 1.4rem; margin-top:.5rem; } .more .thru { color:var(--sea); margin-bottom:.5rem; } .past { margin-top:.75rem; } .past img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:.375rem; margin-bottom:.5rem; background:var(--water); outline:1px solid var(--edge); outline-offset:-1px; } .past p { font-size:.95rem; color:var(--soft); }
         .last { display:grid; grid-template-columns:5.75rem minmax(0,1fr); gap:.75rem; align-items:center; margin:0 1.125rem .875rem; color:var(--soft); text-decoration:none; line-height:1.3; font-size:.92rem; } .last img { width:5.75rem; height:3.375rem; object-fit:cover; border-radius:.312rem; } .last b { display:block; color:var(--text); font:800 1.3rem/1.05 var(--sign); } .last:hover b { text-decoration:underline; text-underline-offset:3px; }
-        .last.nopic { grid-template-columns:1fr; } .panel-note { padding:.625rem 1.125rem .75rem; color:var(--soft); font-size:.88rem; border-top:1px solid var(--edge); } .panel-note .connected { color:var(--east); } .panel-note .disconnected { color:var(--west); } .panel-note button { background:none; border:0; padding:0; color:var(--sea); text-decoration:underline; }
+        .last.nopic { grid-template-columns:1fr; } .panel-note { padding:.625rem 1.125rem .75rem; color:var(--soft); font-size:.88rem; border-top:1px solid var(--edge); } .panel-note .connected { color:var(--east); } .panel-note .disconnected { color:var(--west); } .disconnected + #lastUpdate { display:none; } .panel-note button { background:none; border:0; padding:0; color:var(--sea); text-decoration:underline; }
 
         .map-tools { position:fixed; z-index:3; top:calc(var(--bar) + 1rem); right:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.75rem; } .map-tools > div { display:flex; border-radius:.625rem; overflow:hidden; } .zoom { flex-direction:column; order:2; }
         .map-tools button { min-width:2.75rem; min-height:2.75rem; background:none; border:0; font-weight:600; transition:background-color .15s ease; } .map-tools button:hover { background:var(--raise); } .map-tools button:focus-visible { outline-offset:-3px; } .zoom button { font-size:1.4rem; line-height:1; } .views button { padding:3px .938rem 0; color:var(--soft); } .views button[aria-pressed="true"] { background:var(--raise); color:var(--text); }
@@ -95,9 +95,9 @@
         <div class="panel-body" id="panelBody">
             <div id="shipList"><p class="quiet">Listening for ships.</p></div>
             <button type="button" class="list-all" id="listAll" aria-controls="shipList" aria-expanded="false" hidden></button>
-            <p class="panel-note" id="listMax" hidden>These are the closest ones. The rest are on the map: tap one to see her details.</p>
+            <p class="panel-note" id="listMax" hidden>The rest are on the map.</p>
             <a class="last" id="lastPass" hidden></a>
-            <div class="panel-note"><span id="connectionStatus">Connecting...</span>. Last report <span id="lastUpdate">not yet</span>.<br><span id="aisCount">0</span> reports since you opened this page, <span id="mapShipCount">0</span> on the map.<br>Heard by our own antenna, and farther out by AISHub, a few minutes behind.</div>
+            <div class="panel-note"><span id="connectionStatus">Connecting</span><span id="lastUpdate"></span></div>
         </div>
     </section>
 
@@ -145,7 +145,7 @@
 
 
         let shipData = [], shipStaticData = {}, recentShips = [], allShipsData = {};
-        let ws = null, reconnectAttempts = 0, reconnectTimer = null, lastUpdateTime = Date.now(), aisMessageCount = 0;
+        let ws = null, reconnectAttempts = 0, reconnectTimer = null, lastUpdateTime = Date.now();
         let knownShipMMSIs = new Set();
 
         // ── Port coordinates database (Great Lakes) ──────────────────────────
@@ -322,12 +322,12 @@
             const timestampEl = document.getElementById('lastUpdate');
             
             if (secondsAgo < 5) {
-                timestampEl.textContent = 'just now';
+                timestampEl.textContent = ', updated just now';
             } else if (secondsAgo < 60) {
-                timestampEl.textContent = secondsAgo + ' seconds ago';
+                timestampEl.textContent = ', updated ' + secondsAgo + ' sec ago';
             } else {
                 const minutesAgo = Math.floor(secondsAgo / 60);
-                timestampEl.textContent = minutesAgo + ' minute' + (minutesAgo > 1 ? 's' : '') + ' ago';
+                timestampEl.textContent = ', updated ' + minutesAgo + ' min ago';
             }
         }
 
@@ -508,9 +508,9 @@
             const now = Date.now(), old = seen.get(ship.mmsi), v = { ship, at: now, dLat: 0, dLon: 0, trail: old ? old.trail : [] };
             if (old) { const was = shown(old, now), is = shown(v, now); if (Math.abs(was[0] - is[0]) < .02 && Math.abs(was[1] - is[1]) < .03) { v.dLat = was[0] - is[0]; v.dLon = was[1] - is[1]; } }
             const end = v.trail[v.trail.length - 1]; if (moving(ship) && (!end || Math.hypot(end[0] - ship.lon, end[1] - ship.lat) > .0004)) { v.trail.push([ship.lon, ship.lat]); if (v.trail.length > 240) v.trail.shift(); }
-            seen.set(ship.mmsi, v); $('mapShipCount').textContent = seen.size;
+            seen.set(ship.mmsi, v);
         }
-        function forgetShip(mmsi) { seen.delete(mmsi); routes.delete(mmsi); if (picked === mmsi) pick(null); $('mapShipCount').textContent = seen.size; }
+        function forgetShip(mmsi) { seen.delete(mmsi); routes.delete(mmsi); if (picked === mmsi) pick(null); }
 
         // Up close she is drawn at her real length and width, pointing the way she moves
         function hullShape(lat, lon, course, L, W, part) {
@@ -685,7 +685,6 @@
                 if (p.photo) { const i = el('img'); i.src = HTTP_SERVER_URL + p.photo + '?w=640'; i.alt = ''; i.onerror = () => { i.remove(); a.classList.add('nopic'); }; a.prepend(i); }
             } catch (e) { /* the list works without it */ }
         }
-        function incrementAISCounter() { $('aisCount').textContent = ++aisMessageCount; }
         function checkIfPassedBridge(ship) { return ship.distance < 0.8; }   // about half a mile from the middle of the bridge
 
         function updateConnectionStatus(status, connected) {
@@ -715,14 +714,14 @@
             if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return;
 
             console.log('Connecting to proxy server... (Attempt ' + (reconnectAttempts + 1) + ')');
-            updateConnectionStatus('Connecting...', false);
+            updateConnectionStatus('Connecting', false);
 
             ws = new WebSocket(PROXY_SERVER_URL);
 
             ws.onopen = function() {
                 console.log('✓ Connected to proxy server');
                 reconnectAttempts = 0;
-                updateConnectionStatus('Connected, Waiting for data', true);
+                updateConnectionStatus('Connected', true);
                 renderList();
             };
 
@@ -731,7 +730,7 @@
                     const message = JSON.parse(event.data);
                     if (message.type === 'status') {
                         console.log('Status:', message.message);
-                        if (message.connected) updateConnectionStatus('Connected, Live Updates', true);
+                        if (message.connected) updateConnectionStatus('Live', true);
                     } else if (message.type === 'ship_data') {
                         processShipData(message.data);
                     }
@@ -742,7 +741,7 @@
 
             ws.onerror = function(error) {
                 console.error('WebSocket error:', error);
-                updateConnectionStatus('Connection Error', false);
+                updateConnectionStatus('No connection', false);
             };
 
             ws.onclose = function() {
@@ -847,7 +846,6 @@
                 ship.distance = calculateDistance(BRIDGE_LAT, BRIDGE_LON, ship.lat, ship.lon);
                 ship.direction = getDirection(ship.lat, ship.lon, ship.course);
 
-                if (!savedAt) incrementAISCounter();
                 placeShip(ship);
 
                 // Track ALL ships in the full bounding box for the list panel
