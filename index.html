@@ -48,6 +48,7 @@
 
         .map-tools { position:fixed; z-index:3; top:calc(var(--bar) + 1rem); right:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.75rem; } .map-tools > div { display:flex; border-radius:.625rem; overflow:hidden; } .zoom { flex-direction:column; order:2; }
         .map-tools button { min-width:2.75rem; min-height:2.75rem; background:none; border:0; font-weight:600; transition:background-color .15s ease; } .map-tools button:hover { background:var(--raise); } .map-tools button:focus-visible { outline-offset:-3px; } .zoom button { font-size:1.4rem; line-height:1; } .views button { padding:3px .938rem 0; color:var(--soft); } .views button[aria-pressed="true"] { background:var(--raise); color:var(--text); }
+        .hub-credit { position:absolute; right:3.6rem; top:3.55rem; margin:0; font-size:.85rem; line-height:1.25; text-align:right; white-space:nowrap; color:#fff; text-shadow:0 0 3px #06202f,0 0 5px #06202f,0 1px 6px #06202f; } .hub-credit a { color:inherit; }
         .map-legend { position:fixed; z-index:3; left:1rem; bottom:1rem; display:flex; flex-wrap:wrap; align-items:center; gap:.375rem 1.25rem; padding:.562rem 1rem .5rem; border-radius:.625rem; font-size:.92rem; color:var(--soft); max-width:calc(100vw - 2rem); } .map-legend span { display:flex; align-items:center; gap:.5rem; } .map-legend .hull { width:.562rem; height:1.125rem; } .map-legend .dot { width:.75rem; height:.75rem; }
         .depth i { width:5.25rem; height:.562rem; border-radius:3px; background:linear-gradient(90deg,#347c96,#1f5676 30%,#11324f 65%,#0a1c31); box-shadow:0 0 0 1px var(--edge); }
 
@@ -69,7 +70,7 @@
             #map { bottom:var(--tab); } #shipsPanel { top:auto; left:0; right:0; bottom:var(--tab); width:auto; max-height:56dvh; border-radius:.875rem .875rem 0 0; } .panel-header { min-height:3.625rem; }
             #cam, #cam.big { left:0; right:0; top:var(--bar); bottom:auto; width:auto; border-radius:0; } #camBig { display:none; } .cam-bar { padding:.25rem .5rem .25rem 1rem; } #camOpen { right:auto; left:.625rem; top:calc(var(--bar) + 4rem); bottom:auto; }
             .near-town .pin b { font-size:1.35rem; } .near-town .pin.l b, .near-town .pin.r b, .near-town .pin.l small { left:0; right:auto; transform:translateX(-50%); } .near-town .pin.l b { top:-6.05rem; } .near-town .pin.l small { top:-4.15rem; } .near-town .pin.r b { top:.45rem; } #camMenu { width:2.75rem; height:2.75rem; } .has-cam .map-tools { top:calc(var(--bar) + 56.25vw + 3.6rem); transition:top .35s var(--ease); } .has-cam:has(#cam.tuck) .map-tools { top:calc(var(--bar) + 56.25vw + .625rem); } .has-cam .maplibregl-ctrl-bottom-right, #camOpen:not([hidden]) ~ #map .maplibregl-ctrl-bottom-right { right:0; }
-            .map-tools { right:.625rem; top:calc(var(--bar) + .625rem); } .map-legend { position:static; background:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; padding:2px 1.125rem .875rem; gap:.5rem 1.125rem; } .maplibregl-ctrl-bottom-right { bottom:3.875rem; }
+            .hub-credit { white-space:normal; width:6.5rem; } .map-tools { right:.625rem; top:calc(var(--bar) + .625rem); } .map-legend { position:static; background:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; padding:2px 1.125rem .875rem; gap:.5rem 1.125rem; } .maplibregl-ctrl-bottom-right { bottom:3.875rem; }
         }
         @media (max-height:520px) and (min-width:769px) { #cam, #cam.big { width:15rem; } #camBig, .cam-bar a { display:none; } .has-cam .zoom { display:none; } .has-cam .maplibregl-ctrl-bottom-right { right:16.5rem; } }
         @media (max-height:560px) and (min-width:769px) { .map-legend { display:none; } #shipsPanel { max-height:calc(100dvh - var(--bar) - 2rem); } }
@@ -82,7 +83,7 @@
   <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic">Traffic</a><a href="/map" data-short="Map" aria-current="page">Live map</a><a href="/3d" data-short="3D view">3D view</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
     <section id="cam" aria-label="Freighter Cam, live" hidden><div class="cam-ctl" id="camCtl"><div><div class="cam-bar"><b><i></i>Freighter Cam</b><a href="/3d" aria-label="See it in 3D">3D</a><span class="cam-tools" id="camTools"></span><button type="button" id="camBig" aria-pressed="false">Larger</button><button type="button" id="camX" aria-label="Close the Freighter Cam">×</button></div></div></div><div id="camPic"></div><button type="button" id="camMenu" aria-label="Show the camera’s buttons" aria-controls="camCtl" aria-expanded="true"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 12.5 10 7l6 5.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button></section>
     <button type="button" id="camOpen" hidden>Freighter Cam live</button>
-    <div id="map" aria-label="Map of the Straits of Mackinac with the ships our antenna hears"></div>
+    <div id="map" aria-label="Map of the Straits of Mackinac and the lakes with every boat our antenna and AISHub hear"></div>
     <p id="mapNote" class="map-note" hidden></p>
 
     <section id="shipsPanel" aria-label="Ships on the map">
@@ -92,14 +93,16 @@
         </button></h1>
         <div class="panel-body" id="panelBody">
             <div id="shipList"><p class="quiet">Listening for ships.</p></div>
+            <p class="panel-note" id="listMax" hidden>These are the closest ones. The rest are on the map: tap one to see her details.</p>
             <a class="last" id="lastPass" hidden></a>
-            <div class="panel-note"><span id="connectionStatus">Connecting...</span>. Last report <span id="lastUpdate">not yet</span>.<br><span id="aisCount">0</span> reports since you opened this page, <span id="mapShipCount">0</span> on the map.</div>
+            <div class="panel-note"><span id="connectionStatus">Connecting...</span>. Last report <span id="lastUpdate">not yet</span>.<br><span id="aisCount">0</span> reports since you opened this page, <span id="mapShipCount">0</span> on the map.<br>Heard by our own antenna, and farther out by AISHub, a few minutes behind.</div>
         </div>
     </section>
 
     <div class="map-tools" role="group" aria-label="Map view">
         <div class="zoom"><button type="button" id="zoomIn" aria-label="Zoom in">+</button><button type="button" id="zoomOut" aria-label="Zoom out">−</button></div>
         <div class="views"><button type="button" id="viewStraits" aria-pressed="true">Straits</button><button type="button" id="viewTown" aria-pressed="false">Mackinaw City</button><button type="button" id="viewLakes" aria-pressed="false">All lakes</button></div>
+        <p class="hub-credit">Data: <a href="https://www.aishub.net" target="_blank" rel="noopener">AISHub contributors</a></p>
     </div>
 
     <div class="map-legend" id="legend">
@@ -278,9 +281,11 @@
                 73: "Cargo - Hazardous", 74: "Cargo - Hazardous", 79: "Cargo",
                 80: "Tanker", 81: "Tanker - Hazardous", 82: "Tanker - Hazardous",
                 83: "Tanker - Hazardous", 84: "Tanker - Hazardous", 89: "Tanker",
-                1024: "Great Lakes Freighter"
+                1024: "Great Lakes Freighter",
+                30: "Fishing boat", 31: "Tug", 32: "Tug", 33: "Dredger", 35: "Military ship", 36: "Sailboat", 37: "Pleasure boat",
+                50: "Pilot boat", 51: "Search and rescue", 52: "Tug", 53: "Port tender", 55: "Law enforcement"
             };
-            return types[typeCode] || "Vessel";
+            return types[typeCode] || (typeCode >= 60 && typeCode < 70 ? "Passenger boat or ferry" : "Vessel");
         }
 
         function getDirection(lat, lon, course) {
@@ -401,7 +406,7 @@
                     { id: 'lake-names', type: 'symbol', source: 'marks', filter: ['has', 'near'], minzoom: 7.5, layout: { 'text-field': ['get', 'lake'], 'text-font': near.Bold, 'text-size': by(8, 17, 11, 30) }, paint: { 'text-color': ['get', 'c'], 'text-opacity': .8, 'text-halo-color': 'rgba(12,40,62,.55)', 'text-halo-width': 1.5 } },
                     { id: 'lake-names-far', type: 'symbol', source: 'marks', filter: ['all', ['has', 'lake'], ['!', ['has', 'near']]], maxzoom: 7.5, layout: { 'text-field': ['get', 'lake'], 'text-font': near.Bold, 'text-size': 17, 'text-max-width': 5 }, paint: { 'text-color': '#cbe4ef', 'text-opacity': .8 } },
                     { id: 'bridge-name', type: 'symbol', source: 'bridge', filter: ['has', 'label'], layout: { 'text-field': ['get', 'label'], 'text-font': near.Bold, 'text-size': by(6, 13, 12, 17, 15, 24), 'text-anchor': 'left', 'text-offset': by(6, ['literal', [1, 0]], 13, ['literal', [2.2, .4]], 15, ['literal', [6, 1]]), 'text-justify': 'auto', 'text-max-width': 6 }, paint: { 'text-color': TEXT, 'text-halo-color': '#0f2f47', 'text-halo-width': 1.8 } },
-                    { id: 'ships', type: 'symbol', source: 'ships', layout: { 'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, ['*', .5, ['get', 'size']], 9, ['get', 'size']], 'symbol-sort-key': ['get', 'mi'], 'text-field': ['format', ['get', 'name'], { 'text-font': ['literal', near.Bold] }, '\n', {}, ['get', 'sub'], { 'font-scale': .86 }], 'text-font': near.Plain, 'text-size': 15, 'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'bottom-left', 'bottom-right', 'top-left', 'top-right'], 'text-radial-offset': 1.55, 'text-justify': 'auto', 'text-optional': true, 'text-max-width': 14 },
+                    { id: 'ships', type: 'symbol', source: 'ships', layout: { 'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, ['*', .5, ['get', 'size']], 9, ['get', 'size']], 'symbol-sort-key': ['get', 'rank'], 'text-field': ['format', ['get', 'name'], { 'text-font': ['literal', near.Bold] }, '\n', {}, ['get', 'sub'], { 'font-scale': .86 }], 'text-font': near.Plain, 'text-size': 15, 'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'bottom-left', 'bottom-right', 'top-left', 'top-right'], 'text-radial-offset': 1.55, 'text-justify': 'auto', 'text-optional': true, 'text-max-width': 14 },
                         paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 13, 1, 13.8, ['case', ['get', 'real'], 0, 1]], 'text-color': TEXT, 'text-halo-color': '#0c2a41', 'text-halo-width': 1.8 } }
                 ]
             };
@@ -509,12 +514,14 @@
             const P = part ? [[-.4, -.46], [-.4, -.36], [.4, -.36], [.4, -.46]] : [[-.5, -.47], [-.42, -.5], [.42, -.5], [.5, -.47], [.5, .34], [.36, .43], [.14, .49], [0, .5], [-.14, .49], [-.36, .43], [-.5, .34]];
             const c = P.map(([x, y]) => { const a = ahead(lat, lon, course, y * L); return ahead(a[0], a[1], course + 90, x * W).reverse(); }); c.push(c[0]); return { type: 'Polygon', coordinates: [c] };
         }
+        // Ferries, tugs, fishing and pleasure boats: drawn smaller, named after the freighters
+        const isLittle = s => { const L = (shipStaticData[s.mmsi] || {}).length; return L ? L < 200 : /boat|Tug|tender|rescue|enforcement/i.test(s.type); };
         function drawShips() {
             if (!ready) return;
             const t = Date.now(), ships = [], hulls = [], trails = [];
             seen.forEach((v, mmsi) => {
-                const s = v.ship, st = shipStaticData[mmsi] || {}, [lat, lon] = shown(v, t), mi = kmToMiles(s.distance), real = moving(s) && st.length > 0 && st.width > 0, k = side(s);
-                ships.push(point(lat, lon, { mmsi, name: s.name, sub: moving(s) ? s.speed.toFixed(0) + ' knots' : 'stopped', mi, icon: 'ship-' + k, turn: k === 'still' ? 0 : s.course, size: k === 'still' ? 1 : Math.max(.78, Math.min(1.15, (st.length || 500) / 750)), near: mi < 3, on: mmsi === picked, real }));
+                const s = v.ship, st = shipStaticData[mmsi] || {}, [lat, lon] = shown(v, t), mi = kmToMiles(s.distance), little = isLittle(s), real = moving(s) && st.length > 0 && st.width > 0, k = side(s);
+                ships.push(point(lat, lon, { mmsi, name: s.name, sub: moving(s) ? s.speed.toFixed(0) + ' knots' : 'stopped', mi, rank: mi + (little ? 2000 : 0), icon: 'ship-' + k, turn: k === 'still' ? 0 : s.course, size: little ? (k === 'still' ? .66 : .58) : k === 'still' ? 1 : Math.max(.78, Math.min(1.15, (st.length || 500) / 750)), near: mi < 3, on: mmsi === picked, real }));
                 if (real) { const L = st.length / 3.28084, W = st.width / 3.28084, c = colour(s); hulls.push({ type: 'Feature', properties: { mmsi, c, b: 0, h: 9 }, geometry: hullShape(lat, lon, s.course, L, W) }, { type: 'Feature', properties: { mmsi, c: TEXT, b: 9, h: 24 }, geometry: hullShape(lat, lon, s.course, L, W, 'house') }); }
                 if (v.trail.length > 1) trails.push(line([...v.trail.slice(0, -1), [lon, lat]]));
             });
@@ -621,9 +628,11 @@
             const a = el('a', null, list.length === 1 ? 'See that pass' : 'See all ' + list.length + (list.length >= 500 ? '+' : '') + ' passes'); a.href = '/passages?ship=' + encodeURIComponent(name);
             p.append('Last passed the bridge ' + fmtDay.format(list[0].at) + '. ', a); r.past.append(p);
         }
+        const LIST_MAX = 200;
         function renderList() {
-            const ships = Object.values(allShipsData).filter(s => seen.has(s.mmsi)).sort((a, b) => a.distance - b.distance), list = $('shipList');
-            setText($('panelCount'), ships.length ? ships.length + (ships.length === 1 ? ' ship' : ' ships') : '');
+            const every = Object.values(allShipsData).filter(s => seen.has(s.mmsi)).sort((a, b) => a.distance - b.distance), list = $('shipList');
+            const ships = every.filter((s, i) => i < LIST_MAX || s.mmsi === picked);   // the closest ones: a summer day has hundreds
+            setText($('panelCount'), every.length ? every.length + (every.length === 1 ? ' ship' : ' ships') : ''); $('listMax').hidden = every.length <= ships.length;
             if (!ships.length) { if (!list.querySelector('.quiet')) list.replaceChildren(el('p', 'quiet')); setText(list.querySelector('.quiet'), ws && ws.readyState === 1 ? 'No ships in range right now. They appear here as soon as the antenna hears them.' : 'Listening for ships.'); rows.clear(); return; }
             const groups = [['Heading toward the bridge', ships.filter(closing)], ['Heading away', ships.filter(s => moving(s) && !closing(s))], ['Stopped', ships.filter(s => !moving(s))]].filter(g => g[1].length);
             const order = groups.map(g => g[0] + ':' + g[1].map(s => s.mmsi)).join('|');
@@ -633,7 +642,7 @@
                 list.replaceChildren(...groups.map(([title, g]) => { const d = el('div', 'group'); d.append(el('h2', null, title), ...g.map(s => rows.get(s.mmsi).box)); return d; }));
                 if (focus && focus !== document.activeElement && list.contains(focus)) focus.focus({ preventScroll: true });
             }
-            rows.forEach((r, m) => { if (!allShipsData[m]) rows.delete(m); });
+            rows.forEach((r, m) => { if (!allShipsData[m] || !ships.some(s => s.mmsi === m)) rows.delete(m); });
         }
         function flagNew(mmsi) { fresh.set(mmsi, Date.now() + 15000); }
 
@@ -759,6 +768,28 @@
             } catch (e) { console.log('Saved ships not loaded:', e.message); }
         }
 
+        // Every other boat: the small ones our antenna hears and all that AISHub's stations report. They only go on the
+        // map and in the list. The watch near the bridge (shipData) stays with the live reports, as it always was.
+        async function loadAllBoats() {
+            clearTimeout(loadAllBoats.timer);
+            if (!document.hidden) try {
+                const far = Date.now() - loadAllBoats.far > 115000 || !loadAllBoats.far, r = await fetch('/api/boats' + (far ? '' : '?near=1'), { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+                if (far) loadAllBoats.far = Date.now();   // AISHub answers every 2 minutes, our antenna all the time
+                const now = Date.now(), late = (+r.headers.get('age') || 0); let news = false;
+                ((await r.json()).ships || []).forEach(b => {
+                    const at = now - (b.ageSec + late) * 1000, had = allShipsData[b.mmsi], d = b.dimension || {}, ft = m => m > 0 ? Math.round(m * 3.28084) : null, old = shipStaticData[b.mmsi] || {};
+                    if (b.destination || b.dimension) { if (old.destination !== b.destination) routes.delete(b.mmsi); shipStaticData[b.mmsi] = { ...old, destination: b.destination || old.destination || null, length: ft((d.A || 0) + (d.B || 0)) || old.length || null, width: ft((d.C || 0) + (d.D || 0)) || old.width || null }; }
+                    const type = getShipType(b.shipType); if (had && had.type === 'Vessel') had.type = type;
+                    if (had && had.lastUpdate >= at - 3000 || now - at > 900000) return;
+                    const ship = { mmsi: b.mmsi, name: b.name, lat: b.lat, lon: b.lon, speed: b.sog || 0, course: b.cog || 0, type: type === 'Vessel' && had ? had.type : type, lastUpdate: at };
+                    ship.distance = calculateDistance(BRIDGE_LAT, BRIDGE_LON, ship.lat, ship.lon); ship.direction = getDirection(ship.lat, ship.lon, ship.course);
+                    placeShip(ship); allShipsData[b.mmsi] = ship; news = true;
+                });
+                if (news) { renderList(); drawShips(); drawRoutes(); }
+            } catch (e) { console.log('Other boats not loaded:', e.message); }
+            loadAllBoats.timer = setTimeout(loadAllBoats, 20000);
+        }
+
         function processShipData(data, savedAt) {
             // Handle ShipStaticData messages (contains destination)
             if (data.MessageType === "ShipStaticData" && data.Message && data.Message.ShipStaticData) {
@@ -800,7 +831,7 @@
                     lon: position.Longitude,
                     speed: position.Sog || 0,
                     course: position.Cog || 0,
-                    type: getShipType(metadata.ShipType),
+                    type: metadata.ShipType ? getShipType(metadata.ShipType) : (allShipsData[metadata.MMSI] || {}).type || 'Vessel',
                     lastUpdate: savedAt || Date.now()
                 };
                 
@@ -912,7 +943,7 @@
 
         applyPhoneLayout();
         initMap();
-        loadSavedShips();
+        loadSavedShips().then(loadAllBoats); document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAllBoats(); });
         connectToProxy();
         loadLastPass(); setInterval(loadLastPass, 120000);
         loadFreighterCam(); setInterval(loadFreighterCam, 120000);

@@ -45,16 +45,19 @@ put('small', 'white', 'LAKE GUARDIAN:180|USEPA LAKE GUARDIAN:180|NEESKAY:71|LAKE
 const MORE = { JOHNGMUNSON: { boom: 'fwd' }, SAGINAW: { boom: 'fwd' }, CUYAHOGA: { boom: 'fwd' }, MARKWBARKER: { boom: 'fwd' }, EDGARBSPEER: { boom: null }, ROGERBLOUGH: { boom: null }, STEWARTJCORT: { boom: null, plain: true }, PRESQUEISLE: { plain: true, one: true }, GREATREPUBLIC: { one: true },
   ALPENA: { boom: null, cement: true }, GLOSTRANDER: { text: 'AMRIZE', ink: '#2b3230' }, ALBERT: { hull: 0x6e2430 }, KARENANDRIE: { text: 'ANDRIE' }, DOROTHYANN: { house: 0xf0efe9 }, HLEEWHITE: { one: true }, SAMLAUD: { bow: null } };
 
-export function identify(name, facts, lengthM) {
+// What a boat says she is, by her AIS type: used for the ones that are not on the list of ships above
+const WHAT = { 30: 'Fishing boat', 31: 'Tug', 32: 'Tug', 33: 'Dredger', 36: 'Sailboat', 37: 'Pleasure boat', 50: 'Pilot boat', 51: 'Search and rescue boat', 52: 'Tug', 55: 'Law enforcement boat' };
+export function identify(name, facts, lengthM, ais) {
   const k = key(name), hit = S[k], f = facts?.get(k), fact = f && f.lengthFt ? f.lengthFt * FT : null;
-  let type, fleet;
+  let type, fleet, what; const tow = ais === 31 || ais === 32 || ais === 52, guess = tow ? 28 : ais >= 60 && ais < 70 ? 20 : ais >= 30 && ais < 60 ? 12 : 40;
   if (hit) ({ type, fleet } = hit);
   else if (/^FEDERAL/.test(k)) [type, fleet] = ['salty', 'federal']; else if (/^POLSTEAM|^(RESKO|JAMNO|MAMRY|DRAWSKO|SOLINA|WICKO|NARIE|GARDNO|JUNO|ISADORA|PRIME)$/.test(k)) [type, fleet] = ['salty', 'polsteam'];
   else if (/BORG$|WAGENBORG/.test(k)) [type, fleet] = ['salty', 'wagenborg']; else if (/GRACHT$/.test(k)) [type, fleet] = ['salty', 'spliet']; else if (/^BBC/.test(k)) [type, fleet] = ['salty', 'bbc']; else if (/^ALGOMA/.test(k)) [type, fleet] = ['aft', 'algoma']; else if (/^CSL/.test(k)) [type, fleet] = ['aft', 'csl']; else if (/^AMERICAN/.test(k)) [type, fleet] = ['aft', 'asc'];
-  else { const L = lengthM || fact || 40; fleet = 'other'; type = L > 115 ? 'salty' : L > 60 ? 'tanker' : L > 24 ? 'tug' : 'small'; }
+  else { const L = lengthM || fact || guess; fleet = 'other'; type = L > 115 ? 'salty' : L > 60 ? 'tanker' : L > 24 ? 'tug' : 'small';
+    if (ais >= 60 && ais < 70) { type = L > 60 ? 'cruise' : 'small'; what = L > 60 ? null : 'Ferry or passenger boat'; } else if (tow) { type = L > 60 ? type : 'tug'; what = L > 60 ? null : 'Tug'; } else if (WHAT[ais] && L <= 60) { type = 'small'; what = WHAT[ais]; } }
   // AIS sometimes carries only the tug; use the longer known figure when she normally pushes a barge
-  const known = hit?.ft ? hit.ft * FT : fact; let L = lengthM > 8 ? lengthM : known || 40; if (type === 'atb' && known && L < known * .7) L = known; if (hit && type !== 'atb' && known && Math.abs(L - known) > known * .25) L = known;
-  return { type, fleet, L, known: !!(hit || f), fact: f, more: MORE[k] || {} };
+  const known = hit?.ft ? hit.ft * FT : fact; let L = lengthM > 8 ? lengthM : known || (hit ? 40 : guess); if (type === 'atb' && known && L < known * .7) L = known; if (hit && type !== 'atb' && known && Math.abs(L - known) > known * .25) L = known;
+  return { type, fleet, what, L, known: !!(hit || f), fact: f, more: MORE[k] || {} };
 }
 
 const hex = c => '#' + (c >>> 0).toString(16).padStart(6, '0'), pl = (a, t) => { if (t <= a[0][0]) return a[0][1]; for (let i = 1; i < a.length; i++) if (t <= a[i][0]) return lerp(a[i - 1][1], a[i][1], (t - a[i - 1][0]) / (a[i][0] - a[i - 1][0] || 1)); return a.at(-1)[1]; };
@@ -232,7 +235,7 @@ export function buildShip(name, id) {
 
 export class Ship {
   constructor(o, facts, scene) {   // o: { mmsi, name, lat, lon, sog, cog, dimension, destination, ageSec }
-    const d = o.dimension || {}, len = (d.A || 0) + (d.B || 0), wid = (d.C || 0) + (d.D || 0); this.name = o.name || 'Unknown ship'; this.mmsi = o.mmsi; this.id = identify(this.name, facts, len); if (wid > 3 && Math.abs(len - this.id.L) < 30) this.id.B = wid;
+    const d = o.dimension || {}, len = (d.A || 0) + (d.B || 0), wid = (d.C || 0) + (d.D || 0); this.name = o.name || 'Unknown ship'; this.mmsi = o.mmsi; this.id = identify(this.name, facts, len, o.shipType); if (wid > 3 && Math.abs(len - this.id.L) < 30) this.id.B = wid;
     this.dim = len > 8 && Math.abs(len - this.id.L) < 30 ? { f: d.A - len / 2, s: ((d.D || 0) - (d.C || 0)) / 2 } : { f: 0, s: 0 };   // where the AIS antenna sits, so the hull is centred right
     this.g = buildShip(this.name, this.id); this.g.userData.hit.userData.ship = this; this.scene = scene; scene.add(this.g); this.pos = new THREE.Vector3(); this.err = new THREE.Vector3(); this.phase = Math.random() * 9; this.first = true;
   }

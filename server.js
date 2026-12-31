@@ -225,6 +225,7 @@ function streamWeather() {   // the stream's own reading, in the form the pages 
     visibility: x.visibility >= 10000 ? 24000 : x.visibility, snow_depth: null, is_day: x.day ? 1 : 0 };   // OpenWeather stops counting at 10 km
 }
 const { waves } = require('./waves');
+const { AllBoats } = require('./all-boats');   // every boat, for the website's maps only
 app.get('/api/waves', async (req, res) => {   // wave height, period and direction, for the 3D view
   const w = await waves().catch(() => null);
   if (!w) return res.status(502).json({ error: 'no waves right now' });
@@ -296,6 +297,7 @@ app.post('/api/local-ais', (req, res) => {
     } catch (err) {
       console.error('Local AIS message error:', err.message);
     }
+    try { allBoats.antenna(m); } catch (err) { console.error('All boats:', err.message); }
   }
   lastLocalMessageAt = Date.now();
   localMessagesTotal += accepted;
@@ -855,6 +857,7 @@ app.get('/api/status', async (req, res) => {
       lastMessageSecondsAgo: lastLocalMessageAt ? Math.round((Date.now() - lastLocalMessageAt) / 1000) : null,
       messagesSinceBoot: localMessagesTotal
     },
+    aishub: allBoats.status(),   // ships from AISHub, on the website only
     stats: stats,
     timestamp: new Date().toISOString()
   });
@@ -2314,6 +2317,13 @@ app.get('/api/map/ships', (req, res) => {
     destination: e.destination || null, dimension: e.dimension || null, ageSec: Math.round((now - e.at) / 1000) }));
   res.set('Cache-Control', 'no-store').json({ ships });
 });
+// Every boat, for the website's own pages: hidden ones too, and AISHub's (all-boats.js). /api/map/ships above stays what
+// our antenna hears for the stream: the streaming PC's guardian checks the server against it.
+const allBoats = new AllBoats({ bridge: { lat: BRIDGE_LAT, lon: BRIDGE_LON }, nameOf: m => nameCache[m],
+  streamShips: () => { pruneMapShips(); return Object.values(mapShips).filter(e => e.at && !shouldHideVessel(e.mmsi, e.name, e.sog)); } });
+app.get('/api/boats', allBoats.route());
+if (process.env.AISHUB_FIRST_MS) allBoats.firstMs = +process.env.AISHUB_FIRST_MS;   // local tests
+allBoats.start(process.env.AISHUB_API_KEY, process.env.AISHUB_URL);
 (async function startMapShips() {
   for (let i = 0; i < 20 && !configCollection; i++) await new Promise(r => setTimeout(r, 1000));
   try {
