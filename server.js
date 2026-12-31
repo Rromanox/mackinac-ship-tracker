@@ -225,6 +225,7 @@ function streamWeather() {   // the stream's own reading, in the form the pages 
     visibility: x.visibility >= 10000 ? 24000 : x.visibility, snow_depth: null, is_day: x.day ? 1 : 0 };   // OpenWeather stops counting at 10 km
 }
 const { waves } = require('./waves');
+const { PossibleShips, CREDIT: AISHUB_CREDIT } = require('./possible-ships');   // ships beyond the antenna that may be coming
 const { AllBoats } = require('./all-boats');   // every boat, for the website's maps only
 app.get('/api/waves', async (req, res) => {   // wave height, period and direction, for the 3D view
   const w = await waves().catch(() => null);
@@ -2278,8 +2279,19 @@ function shipsComing(limit, antennaOnly) {
   });
   return out.sort((a, b) => a.etaMin - b.etaMin).slice(0, limit);
 }
+// ?possible=1 adds ships our antenna doesn't hear yet but AISHub's stations do (possible-ships.js), apart from `ships`, so no
+// reader can take one for a promise: word them as possible, and show `credit` next to them. The antenna always comes first:
+// a ship it heard lately, or one that passed the bridge in the last hours, is never in that list.
+const PASSED_NOT_COMING_MS = 3 * 60 * 60 * 1000;
+const possibleShips = new PossibleShips({ isTow: name => !!towUnit(name), hidden: (mmsi, name) => shouldHideVessel(mmsi, name) });
+function heardOrPassed(m) {
+  const now = Date.now(), lately = (t, ms) => !!t && now - t < ms;
+  return lately((localReception[m] || {}).at, COMING_ANTENNA_MS) || lately((comingWatch[m] || {}).at, COMING_ANTENNA_MS) || lately((mapShips[m] || {}).at, COMING_ANTENNA_MS) || lately(lastPassRecordedAt[m], PASSED_NOT_COMING_MS);
+}
 app.get('/api/ships/coming', (req, res) => {
-  res.json({ ships: shipsComing(Math.min(parseInt(req.query.limit) || 8, 20), req.query.source === 'local') });
+  const out = { ships: shipsComing(Math.min(parseInt(req.query.limit) || 8, 20), req.query.source === 'local') };
+  if (req.query.possible === '1') { out.possible = possibleShips.list(heardOrPassed); if (out.possible.length) out.credit = AISHUB_CREDIT; }
+  res.json(out);
 });
 
 // ── Latest report of each ship, for the live map ──
@@ -2319,10 +2331,10 @@ app.get('/api/map/ships', (req, res) => {
 });
 // Every boat, for the website's own pages: hidden ones too, and AISHub's (all-boats.js). /api/map/ships above stays what
 // our antenna hears for the stream: the streaming PC's guardian checks the server against it.
-const allBoats = new AllBoats({ bridge: { lat: BRIDGE_LAT, lon: BRIDGE_LON }, nameOf: m => nameCache[m],
+const allBoats = new AllBoats({ bridge: { lat: BRIDGE_LAT, lon: BRIDGE_LON }, nameOf: m => nameCache[m], onHub: list => possibleShips.take(list),
   streamShips: () => { pruneMapShips(); return Object.values(mapShips).filter(e => e.at && !shouldHideVessel(e.mmsi, e.name, e.sog)); } });
 app.get('/api/boats', allBoats.route());
-if (process.env.AISHUB_FIRST_MS) allBoats.firstMs = +process.env.AISHUB_FIRST_MS;   // local tests
+if (process.env.AISHUB_FIRST_MS) { allBoats.firstMs = +process.env.AISHUB_FIRST_MS; if (process.env.AISHUB_EVERY_MS) allBoats.everyMs = +process.env.AISHUB_EVERY_MS; }   // local tests
 allBoats.start(process.env.AISHUB_API_KEY, process.env.AISHUB_URL);
 (async function startMapShips() {
   for (let i = 0; i < 20 && !configCollection; i++) await new Promise(r => setTimeout(r, 1000));

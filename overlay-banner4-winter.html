@@ -218,6 +218,8 @@ body { width: 2560px; height: 420px; overflow: hidden; background: transparent;
 .q-val { color: var(--muted); font-size: 18px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .q-row.passed .q-name { color: #C5D0DC; font-weight: 500; }
 .q-empty { color: var(--muted); font-size: 18px; font-weight: 500; }
+.q-row.may .q-ico, .q-row.may .q-val { color: var(--water); font-weight: 700; }
+.q-credit { font-size: 15px; font-weight: 600; color: #C9D6E3; white-space: nowrap; }
 
 /* Large print (?lp=1): status says it in words, times are big and high-contrast, 2 rows per queue page */
 .lp .tag { font-size: 23px; letter-spacing: 1px; padding: 6px 16px; border-radius: 10px; }
@@ -244,6 +246,9 @@ body { width: 2560px; height: 420px; overflow: hidden; background: transparent;
 .lp .q-val { font-size: 28px; font-weight: 800; color: var(--gold); }
 .lp .q-row.passed .q-val { color: var(--green); }
 .lp .q-empty { font-size: 22px; }
+.lp .q-head.may { color: var(--water); }
+.lp .q-row.may { height: 32px; font-size: 26px; margin: -3px 0; }
+.lp .q-row.may .q-val { color: var(--water); font-size: 24px; }
 
 /* Promo views */
 .promo-text { flex: 1; min-width: 0; }
@@ -691,6 +696,22 @@ function refreshPassedShips() {
     render();
   }).catch(function () {});
 }
+// Ships beyond our antenna that may be on their way, from AISHub's stations (the server leaves out any our antenna hears).
+// They only ever get their own "possibly coming" page in the queue: never the featured ship, a distance or a countdown, and
+// they don't count as ships this page sees. No list, or no answer for a while: the banner is what it always was.
+var possible = [], possibleAt = 0;
+function refreshPossible() {
+  if (DEMO) return;
+  fetch(HTTP_BASE + '/api/ships/coming?possible=1').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+    possible = Array.isArray(d.possible) ? d.possible.filter(function (p) { return p && p.name && Date.parse(p.aboutAt); }) : [];
+    possibleAt = Date.now(); render();
+  }).catch(function () {});
+}
+function possibleNow(all) {
+  if (Date.now() - possibleAt > 5 * 60000) return [];
+  var have = {}; all.forEach(function (s) { have[factKey(s.name)] = 1; });
+  return possible.filter(function (p) { return !have[factKey(p.name)] && Date.parse(p.aboutAt) > Date.now() - 15 * 60000; }).slice(0, LP ? 2 : 3);
+}
 function pruneStaleShips() {
   var cut = Date.now() - 600000, changed = false;
   Object.keys(shipData).forEach(function (k) { if (shipData[k].lastUpdate < cut) { delete shipData[k]; delete staticData[k]; changed = true; } });
@@ -811,7 +832,7 @@ function render() {
   idleNow = !hero;
   var upcoming = approaching.filter(function (s) { return !hero || s.mmsi !== hero.mmsi; });
   var passed = passedShips.filter(function (p) { return p.mmsi !== featured; });
-  renderQueue(upcoming, passed);
+  renderQueue(upcoming, passed, possibleNow(all));
   checkNearbyDuringHide();
   keepShipsUp();
 }
@@ -861,6 +882,7 @@ function renderHero(s) {
       setText('heroFact', last ? factFor(last) : GENERAL.length ? GENERAL[Math.floor(Date.now() / 600000) % GENERAL.length] : '');
       meter.classList.remove('dim'); meter.classList.add('idle');
       setText('idleMain', 'No ships within ' + DEPART_MAX_MI + ' miles');
+      setText('idleSub', possibleNow([]).length ? 'Possibly more on the way from farther out' : 'None headed this way right now');
       return;
     }
     meter.classList.remove('idle');
@@ -905,9 +927,10 @@ function renderHero(s) {
 // that already passed (with the time each went under), then repeats. One page every QUEUE_PAGE_MS.
 var QUEUE_PAGE_MS = 12000, qPages = [], qPage = 0, queueKey = '', idleNow = false;
 function chunk3(a) { var n = LP ? 2 : 3, out = []; for (var i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; }
-function renderQueue(upcoming, passed) {
+function renderQueue(upcoming, passed, maybe) {
   var up = chunk3(upcoming), pas = chunk3(passed);
   qPages = up.map(function (rows, i) { return { kind: 'up', rows: rows, n: i + 1, of: up.length }; })
+    .concat(maybe && maybe.length && up.length < 2 ? [{ kind: 'may', rows: maybe, n: 1, of: 1 }] : [])   // only while our own list is short
     .concat(pas.map(function (rows, i) { return { kind: 'pas', rows: rows, n: i + 1, of: pas.length }; }));
   if (qPage >= qPages.length) qPage = 0;
   if (DEMO && Q.get('qp') === 'pas' && !renderQueue.jumped) {   // preview: open on the "passed" page
@@ -927,9 +950,10 @@ function drawQueue() {
     return;
   }
   var dots = qPages.length > 1 ? '<span class="q-dots">' + qPages.map(function (p, i) { return '<i' + (i === qPage ? ' class="on"' : '') + '></i>'; }).join('') + '</span>' : '';
-  var head = '<div class="q-head ' + pg.kind + '"><span>' + (pg.kind === 'up' ? (LP ? 'COMING NEXT' : 'UP NEXT') : (LP ? 'ALREADY PASSED' : 'PASSED THE BRIDGE')) +
+  var head = '<div class="q-head ' + pg.kind + '"><span>' + (pg.kind === 'may' ? 'POSSIBLY COMING' : pg.kind === 'up' ? (LP ? 'COMING NEXT' : 'UP NEXT') : (LP ? 'ALREADY PASSED' : 'PASSED THE BRIDGE')) +
              (pg.of > 1 ? '<span class="q-page">' + pg.n + '/' + pg.of + '</span>' : '') + '</span>' + dots + '</div>';
   var body = pg.rows.map(function (r) {
+    if (pg.kind === 'may') return '<div class="q-row may"><span class="q-ico">?</span><span class="q-name">' + escHtml(r.name) + '</span><span class="q-val">around ' + clockAt(Date.parse(r.aboutAt)) + '</span></div>';
     if (pg.kind === 'up') {
       var m = etaMin(r.distance, r.speed), val;
       if (LP) val = m == null ? toMiles(r.distance).toFixed(1) + ' mi away' : 'at ' + clockAt(Date.now() + m * 60000);
@@ -939,8 +963,8 @@ function drawQueue() {
     }
     return '<div class="q-row passed"><span class="q-ico pas">&#10003;</span><span class="q-name">' + escHtml(r.name) + '</span>' +
            '<span class="q-val">' + (LP ? 'at ' : 'Passed ') + clockAt(r.passedTime) + '</span></div>';
-  }).join('');
-  var key = pg.kind + pg.n + '/' + pg.of + ':' + pg.rows.map(function (r) { return r.mmsi; }).join(',') + '|' + qPage + '/' + qPages.length;
+  }).join('') + (pg.kind === 'may' ? '<div class="q-credit">Data: AISHub contributors - aishub.net</div>' : '');
+  var key = pg.kind + pg.n + '/' + pg.of + ':' + pg.rows.map(function (r) { return r.mmsi || r.name; }).join(',') + '|' + qPage + '/' + qPages.length;
   if (key !== queueKey) { queueKey = key; q.innerHTML = head + body; }
   else {   // same page: refresh the numbers in place without replaying the row animation
     var vals = q.querySelectorAll('.q-val'), tmp = document.createElement('div'); tmp.innerHTML = body;
@@ -1121,7 +1145,7 @@ window.onload = function () {
   loadFacts(); connect();
   setInterval(pruneStaleShips, 30000);
   setInterval(function () { render(); }, 15000);                // keep ETA / "passed" text fresh
-  if (DEMO) seedDemo(); else { refreshPassedShips(); setInterval(refreshPassedShips, 60000); }
+  if (DEMO) seedDemo(); else { refreshPassedShips(); setInterval(refreshPassedShips, 60000); refreshPossible(); setInterval(refreshPossible, 90000); }
   if (PIN && VIEWS[PIN]) { showBar(); showView(PIN); } else runCycle();
   render();
 };

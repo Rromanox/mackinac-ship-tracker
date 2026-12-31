@@ -18,7 +18,8 @@ const isPleasure = b => b.type === 36 || b.type === 37 || !b.type && (b.classB |
 const number = v => (v === '' || v == null || !isFinite(v) ? null : +v);
 
 class AllBoats {
-  constructor({ bridge, streamShips, nameOf }) {
+  constructor({ bridge, streamShips, nameOf, onHub }) {
+    this.onHub = onHub;   // also given each list from AISHub (possible-ships.js)
     this.boats = new Map(); this.bridge = bridge; this.streamShips = streamShips; this.nameOf = nameOf;
     this.hub = { configured: false, answeredAt: null, boats: 0, error: null }; this.answers = {};
   }
@@ -51,6 +52,7 @@ class AllBoats {
       this.put(+v.MMSI, at, { lat: number(v.LATITUDE), lon: number(v.LONGITUDE), sog: number(v.SOG), cog: number(v.COG), name: clean(v.NAME), type: +v.TYPE || null, destination: clean(v.DEST), dimension: d.A + d.B ? d : null }, 'aishub');
     }
     Object.assign(this.hub, { answeredAt: Date.now(), boats: list.length, error: null }); this.answers = {};
+    if (this.onHub) try { this.onHub(list); } catch (e) { console.error('Possible ships:', e.message); }
   }
   start(key, url = 'https://data.aishub.net/ws.php') {
     if (!key) { console.log('🌐 AISHub: no AISHUB_API_KEY, the website shows what the antenna hears'); return; }
@@ -66,7 +68,7 @@ class AllBoats {
         const why = (e instanceof SyntaxError ? 'not JSON' : String(e.message)).split(key).join('***').slice(0, 120);
         if (why !== this.hub.error) console.error('🌐 AISHub:', why); this.hub.error = why; bad++;
       }
-      setTimeout(ask, Math.min(EVERY_MS * 2 ** bad, SLOWEST_MS)).unref();
+      setTimeout(ask, Math.min((this.everyMs ?? EVERY_MS) * 2 ** bad, SLOWEST_MS)).unref();
     };
     setTimeout(ask, this.firstMs ?? FIRST_MS).unref();
   }
