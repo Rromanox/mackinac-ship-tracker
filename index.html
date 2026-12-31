@@ -167,6 +167,7 @@
             { names: ['HOLLAND'],                         lat: 42.787, lon: -86.109 },
             { names: ['BENTON HARBOR','ST JOSEPH'],       lat: 42.107, lon: -86.454 },
             { names: ['TRAVERSE','TRAV CITY'],            lat: 44.763, lon: -85.621 },
+            { names: ['CHARLEVOIX'],                      lat: 45.330, lon: -85.280 },
             { names: ['ESCANABA'],                        lat: 45.745, lon: -87.065 },
             { names: ['MENOMINEE'],                       lat: 45.108, lon: -87.614 },
             // Lake Huron / Erie / Ontario ports (east of straits)
@@ -182,12 +183,13 @@
             { names: ['ERIE'],                            lat: 42.129, lon: -80.085 },
             { names: ['BUFFALO','BUF '],                  lat: 42.886, lon: -78.878 },
             { names: ['HAMILTON'],                        lat: 43.256, lon: -79.871 },
+            { names: ['TORONTO','CA TOR','CATOR'],        lat: 43.630, lon: -79.370 },
             { names: ['NANTICOKE'],                       lat: 42.789, lon: -80.038 },
             { names: ['GODERICH'],                        lat: 43.742, lon: -81.716 },
             { names: ['ALPENA'],                          lat: 45.062, lon: -83.433 },
             { names: ['ROGERS CITY','ROGERS CTY'],        lat: 45.422, lon: -83.819 },
             { names: ['CALCITE'],                         lat: 45.415, lon: -83.808 },
-            { names: ['PRESQUE ISLE','PRESQUE'],          lat: 44.342, lon: -83.956 },
+            { names: ['PRESQUE ISLE','PRESQUE'],          lat: 45.300, lon: -83.400 },
             // Lake Superior / Soo Locks (north of straits)
             { names: ['SAULT','SOO','SAULT STE'],         lat: 46.495, lon: -84.345 },
             { names: ['MARQUETTE'],                       lat: 46.544, lon: -87.395 },
@@ -196,17 +198,16 @@
             { names: ['TWO HARBORS','2 HARBORS'],         lat: 47.026, lon: -91.669 },
             { names: ['SILVER BAY'],                      lat: 47.294, lon: -91.256 },
             { names: ['ASHLAND'],                         lat: 46.593, lon: -90.880 },
-            { names: ['THUNDER BAY'],                     lat: 48.381, lon: -89.248 },
+            { names: ['THUNDER BAY'],                     lat: 48.400, lon: -89.150 },
             { names: ['TACONITE'],                        lat: 47.325, lon: -91.166 },
         ];
 
         function findPort(destination) {
             if (!destination) return null;
-            const d = destination.toUpperCase().trim();
-            for (const port of PORTS) {
-                if (port.names.some(n => d.includes(n.trim()))) return port;
-            }
-            return null;
+            const all = destination.toUpperCase().trim(), to = all.split('>').pop();   // "from > to"
+            let best = null, size = 0;   // the longest name wins: Calcite is not Calumet's "CAL"
+            for (const d of [to, all]) { for (const port of PORTS) for (const n of port.names.map(n => n.trim())) if (n.length > size && d.includes(n)) { best = port; size = n.length; } if (best) break; }
+            return best;
         }
 
         // Classify a position into a Great Lakes region
@@ -393,15 +394,17 @@
                     osm('buildings', 'fill', 'building', { minzoom: 14, paint: { 'fill-color': '#dfe3da', 'fill-opacity': by(14, .14, 15, 0) } }),
                     { id: 'motel-glow', type: 'line', source: 'motels', minzoom: 13.4, layout: { 'line-join': 'round' }, paint: { 'line-color': WEST, 'line-width': by(14, 6, 18, 30), 'line-blur': by(14, 5, 18, 26), 'line-opacity': .85 } },
                     { id: 'motel-roof', type: 'fill', source: 'motels', minzoom: 13.4, paint: { 'fill-color': WEST, 'fill-opacity': by(14, .8, 17, .34) } }, { id: 'motel-walls', type: 'line', source: 'motels', minzoom: 13.4, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffd978', 'line-width': by(14, 1.2, 18, 5) } },
-                    osm('border', 'line', 'boundary', { filter: ['==', ['get', 'admin_level'], 2], paint: { 'line-color': '#a9bccd', 'line-opacity': .3, 'line-width': 1, 'line-dasharray': [5, 4] } }),
+                    // The border: a soft band as in an atlas, with its name along it. Nothing like the dashed line of a ship's route
+                    osm('border', 'line', 'boundary', { filter: ['==', ['get', 'admin_level'], 2], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#e9d3dc', 'line-opacity': .17, 'line-width': by(4, 4, 8, 8, 13, 16) } }),
                     { id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': TEXT, 'line-opacity': .45, 'line-width': by(8, 1.5, 14, 4) } },
-                    { id: 'routes', type: 'line', source: 'routes', layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-opacity': ['case', ['get', 'on'], .95, .4], 'line-width': ['case', ['get', 'on'], 2.6, 1.6], 'line-dasharray': [2.5, 2] } },
+                    { id: 'routes', type: 'line', source: 'routes', layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-opacity': .95, 'line-width': 2.6, 'line-dasharray': [2.5, 2] } },
                     ...mapBridge.layers(),
                     { id: 'near-ring', type: 'circle', source: 'ships', filter: ['get', 'near'], paint: { 'circle-radius': by(5, 10, 9, 21), 'circle-color': HULL, 'circle-opacity': .16, 'circle-stroke-color': HULL, 'circle-stroke-width': 2.5 } },
                     { id: 'picked-ring', type: 'circle', source: 'ships', filter: ['get', 'on'], paint: { 'circle-radius': 27, 'circle-opacity': 0, 'circle-stroke-color': TEXT, 'circle-stroke-width': 2 } },
                     { id: 'hulls', type: 'fill-extrusion', source: 'hulls', minzoom: 12, paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'] } },
                     osm('street-names', 'symbol', 'transportation_name', { minzoom: 14.8, filter: ['!=', ['get', 'name'], 'Mackinac Bridge'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': near.Plain, 'text-size': by(15, 12, 18, 16) }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(14,22,18,.85)', 'text-halo-width': 1.6 } }),
                     { id: 'place-names', type: 'symbol', source: 'osm', 'source-layer': 'place', minzoom: 5, filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'island'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': near.Plain, 'text-size': by(6, 11, 13, 15), 'text-max-width': 7, 'text-padding': 8, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 20] }, paint: { 'text-color': '#e6ebe4', 'text-halo-color': 'rgba(14,22,18,.85)', 'text-halo-width': 1.5 } },
+                    osm('border-name', 'symbol', 'boundary', { minzoom: 5, filter: ['==', ['get', 'admin_level'], 2], layout: { 'symbol-placement': 'line', 'symbol-spacing': 520, 'text-field': 'United States / Canada border', 'text-font': near.Plain, 'text-size': by(5, 10.5, 10, 13), 'text-letter-spacing': .06, 'text-max-angle': 30 }, paint: { 'text-color': '#f0dfe6', 'text-opacity': .8, 'text-halo-color': 'rgba(12,34,48,.85)', 'text-halo-width': 1.3 } }),
                     { id: 'ring-names', type: 'symbol', source: 'marks', filter: ['has', 'label'], minzoom: 7.5, maxzoom: 12, layout: { 'symbol-placement': 'line', 'symbol-spacing': 700, 'text-field': ['get', 'label'], 'text-font': near.Plain, 'text-size': 12.5 }, paint: { 'text-color': '#cfdbe4', 'text-opacity': .7, 'text-halo-color': 'rgba(12,34,48,.8)', 'text-halo-width': 1.2 } },
                     { id: 'channel-name', type: 'symbol', source: 'marks', filter: ['has', 'bed'], minzoom: 9.3, maxzoom: 14, layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'bed'], 'text-font': near.Plain, 'text-size': 13, 'text-letter-spacing': .06, 'text-offset': [0, -.5] }, paint: { 'text-color': '#cbe4ef', 'text-opacity': .8 } },
                     { id: 'lake-names', type: 'symbol', source: 'marks', filter: ['has', 'near'], minzoom: 7.5, layout: { 'text-field': ['get', 'lake'], 'text-font': near.Bold, 'text-size': by(8, 17, 11, 30) }, paint: { 'text-color': ['get', 'c'], 'text-opacity': .8, 'text-halo-color': 'rgba(12,40,62,.55)', 'text-halo-width': 1.5 } },
@@ -526,7 +529,7 @@
                 const s = v.ship, st = shipStaticData[mmsi] || {}, [lat, lon] = shown(v, t), mi = kmToMiles(s.distance), little = isLittle(s), real = moving(s) && st.length > 0 && st.width > 0, k = side(s);
                 ships.push(point(lat, lon, { mmsi, name: s.name, sub: moving(s) ? s.speed.toFixed(0) + ' knots' : 'stopped', mi, rank: mi + (little ? 2000 : 0), icon: 'ship-' + k, turn: k === 'still' ? 0 : s.course, size: little ? (k === 'still' ? .66 : .58) : k === 'still' ? 1 : Math.max(.78, Math.min(1.15, (st.length || 500) / 750)), near: mi < 3, on: mmsi === picked, real }));
                 if (real) { const L = st.length / 3.28084, W = st.width / 3.28084, c = colour(s); hulls.push({ type: 'Feature', properties: { mmsi, c, b: 0, h: 9 }, geometry: hullShape(lat, lon, s.course, L, W) }, { type: 'Feature', properties: { mmsi, c: TEXT, b: 9, h: 24 }, geometry: hullShape(lat, lon, s.course, L, W, 'house') }); }
-                if (v.trail.length > 1) trails.push(line([...v.trail.slice(0, -1), [lon, lat]]));
+                if (mmsi === picked && v.trail.length > 1) trails.push(line([...v.trail.slice(0, -1), [lon, lat]]));
             });
             map.getSource('ships').setData(all(ships)); map.getSource('hulls').setData(all(hulls)); map.getSource('trails').setData(all(trails));
         }
@@ -575,20 +578,26 @@
             const port = portOf(ship.mmsi); if (!port) return false;
             return findWaterWaypoints(getLakeRegion(ship.lat, ship.lon), getLakeRegion(port.lat, port.lon)).some(p => p[0] === BRIDGE_LAT && p[1] === BRIDGE_LON);
         }
+        // Coming to the bridge: her route to where she is going leads under it. Her heading alone does not say so: a river bends, and
+        // half the ships on the lakes point this way by chance. With no known port, only a working ship already close by counts
+        const bound = s => closing(s) && (portOf(s.mmsi) ? goesThruBridge(s) : s.away < 40 && !/^Passenger/.test(s.type));
+        // How far she still has to sail to the bridge: along the water, which from Lake Superior is far more than a straight line
+        const sailKm = s => { const r = routes.get(s.mmsi); return r && r.via && r.line ? Math.max(s.away, r.via - calculateDistance(r.lat, r.lon, s.lat, s.lon)) : s.away < 65 ? s.away : null; };
         function routeFor(ship) {
             const port = portOf(ship.mmsi), had = routes.get(ship.mmsi); if (!port) return null;
             if (had && had.port === port && calculateDistance(had.lat, had.lon, ship.lat, ship.lon) < 3) return had.line;
-            const from = [ship.lat, ship.lon], to = [port.lat, port.lon], mid = [BRIDGE_LAT, BRIDGE_LON]; let l;
+            const from = [ship.lat, ship.lon], to = [port.lat, port.lon], mid = [BRIDGE_LAT, BRIDGE_LON]; let l, via = 0;
             if (calculateDistance(...from, ...to) < 5) l = null;
-            else if (goesThruBridge(ship) && ship.distance > 2) { const a = sail(water, from, mid), b = sail(water, mid, to); l = a && b ? [...a, ...b.slice(1)] : null; }
+            else if (goesThruBridge(ship) && ship.distance > 2) { const a = sail(water, from, mid), b = sail(water, mid, to); l = a && b ? [...a, ...b.slice(1)] : null; if (l) a.slice(1).forEach((p, i) => { via += calculateDistance(a[i][1], a[i][0], p[1], p[0]); }); }
             else l = sail(water, from, to);
-            l = l && smoothLine(l); routes.set(ship.mmsi, { lat: ship.lat, lon: ship.lon, port, line: l }); return l;
+            l = l && smoothLine(l); routes.set(ship.mmsi, { lat: ship.lat, lon: ship.lon, port, line: l, via }); return l;
         }
         async function drawRoutes() {
             if (!ready) return;
             const want = [...seen.values()].map(v => v.ship).filter(s => portOf(s.mmsi) && (s.mmsi === picked || closing(s) && goesThruBridge(s)));
             if (want.length && !water) { try { water = water || gridOf(await (await fetch('/bed/water.json')).json()); } catch (e) { console.log('No route lines:', e.message); return; } }
-            const f = []; want.forEach(s => { const l = routeFor(s); if (!l) return; const v = seen.get(s.mmsi); if (!v) return; const [lat, lon] = shown(v, Date.now()); f.push(line([[lon, lat], ...l.slice(1)], { c: colour(s) === STILL ? SEA : colour(s), on: s.mmsi === picked })); });
+            // Every ship coming to the bridge gets her route worked out, for her arrival time; only the selected one's is drawn
+            const f = []; want.forEach(s => { const l = routeFor(s); if (!l || s.mmsi !== picked) return; const v = seen.get(s.mmsi); if (!v) return; const [lat, lon] = shown(v, Date.now()); f.push(line([[lon, lat], ...l.slice(1)], { c: colour(s) === STILL ? SEA : colour(s)})); });
             map.getSource('routes').setData(all(f));
         }
 
@@ -610,10 +619,10 @@
         function fillRow(r, s) {
             const st = shipStaticData[s.mmsi] || {}, k = side(s), look = k + Math.round(s.course / 5);
             if (r.look !== look) { r.look = look; r.mark.innerHTML = k === 'still' ? '<i class="dot"></i>' : HULL_SVG(k); if (k !== 'still') r.mark.firstChild.style.transform = 'rotate(' + Math.round(s.course) + 'deg)'; }
-            const eta = closing(s) && (goesThruBridge(s) || s.away < 65) && s.away / 1.852 / s.speed < 24 ? calculateETA(s.away, s.speed) : null, fresh_ = fresh.get(s.mmsi) > Date.now();
+            const coming = bound(s), km = coming ? sailKm(s) : null, eta = km && km / 1.852 / s.speed < 24 ? calculateETA(km, s.speed) : null, fresh_ = fresh.get(s.mmsi) > Date.now();
             setText(r.name, s.name); setText(r.sub, (fresh_ ? 'Just appeared, ' : '') + (k === 'still' ? 'stopped' : (k === 'e' ? 'eastbound' : 'westbound') + ' at ' + s.speed.toFixed(1) + ' knots')); r.sub.className = fresh_ ? 'new' : '';
             if (!fresh_ && r.sub.textContent) setText(r.sub, r.sub.textContent[0].toUpperCase() + r.sub.textContent.slice(1));
-            setText(r.mi, miText(s)); setText(r.eta, s.away < 5 && moving(s) && !eta ? 'at the bridge' : eta ? 'about ' + eta : closing(s) ? 'to the bridge' : 'from the bridge'); r.eta.className = eta ? 'soon' : '';
+            setText(r.mi, miText(s)); setText(r.eta, s.away < 5 && moving(s) && !eta ? 'at the bridge' : eta ? 'about ' + eta : coming ? 'to the bridge' : 'from the bridge'); r.eta.className = eta ? 'soon' : '';
             const open = picked === s.mmsi; r.box.classList.toggle('open', open); r.b.setAttribute('aria-expanded', open);
             if (!open) { if (r.more) { r.more.remove(); r.more = null; } return; }
             if (!r.more) { r.more = el('div', 'more'); r.thru = el('p', 'thru', 'Her route goes through the Straits'); r.dl = el('dl'); r.past = el('div', 'past'); r.acts = el('div', 'more-acts'); r.acts.append(Alerts.button(s.name, 'share-b'), Share.button('Share ' + s.name, () => Share.ship(s.name))); r.more.append(r.thru, r.dl, r.acts, r.past); r.box.append(r.more); r.dd = {}; showPast(r, s.name); }
