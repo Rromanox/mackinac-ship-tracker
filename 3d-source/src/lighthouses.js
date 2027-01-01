@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AIR, bounce, lights, rng, snowy } from './util.js';
 import { finish } from './surface.js';
+import { tiled } from './tiles.js';
 
 const CREAM = 0xc9b283, WHITE = 0xf1efe8, RED = 0xb3202a, BLACK = 0x1c1d20, STONE = 0xa9a596, BRICK = 0x8a3a2c, GLASS = 0x35424a, PANE = 0x1b2329, SLATE = 0x4a4d52;
 
@@ -57,5 +58,11 @@ export function lighthouses(height) {
     const y = ground(20395, -17688, 1.6); at(20395, -17688, y); drum(0, 0, 2.2, 1.5, -.5, 4.7, WHITE, 8); drum(0, 0, 1.55, 1.8, 4.3, 4.8, WHITE, 8); box(0, 1.9, .9, .3, 0, 2, RED); lantern(0, 0, 4.8, 1.2, 2, { deck: WHITE, rail: WHITE, frame: WHITE, roof: RED, k: 8, out: .55 }); }
 
   AIR.push(lamps.map((l, i) => ({ ...l, turn: i * .37 % 1, beam: l.blink > 3.9 ? 2400 : 0 })));
-  const m = finish(bounce(snowy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide, flatShading: false }))), 'paint', { coat: '.25' }), o = new THREE.Mesh(mergeGeometries(parts), m), G = new THREE.Group(); o.castShadow = o.receiveShadow = true; G.add(o, lights(lamps, { min: 2.2, out: 2.4 })); return G;
+  // close by: cream and red brick on the walls, shingles on the red roofs, concrete on the footings
+  const raw = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }); raw.onBeforeCompile = sh => { tiled(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `{ vec3 N0 = normalize(vDn), vc = vColor.rgb; float lo = min(vc.r, min(vc.g, vc.b)), red = step(3., vc.r / max(vc.g, .01)) * step(.12, vc.r), cream = step(.2, vc.b) * step(vc.b, .26) * step(.5, vc.r), up = step(.3, abs(N0.y)) * step(abs(N0.y), .97), brown = step(.2, vc.r) * step(vc.r, .3) * step(vc.b, .05);
+      vec3 ax = abs(N0.y) > .97 ? vec3(1., 0., 0.) : normalize(vec3(-N0.z, 0., N0.x)), ay = cross(ax, N0); vec2 q = vec2(dot(vDp, ax), dot(vDp, ay)), dx = dFdx(q), dy = dFdy(q); float near = 1. - smoothstep(.02, .25, max(length(dx), length(dy))), ly = red * up > .5 ? 2. : max(cream, brown) * (1. - up) > .5 ? 1. : vc.r < .45 && lo > .25 ? 4. : -1.;
+      if (red * up > .5) diffuseColor.rgb *= vec3(.52, .7, .7); if (cream > .5) diffuseColor.rgb *= vec3(.74, .78, .86);
+      if (ly > 0. && near > 0.) { float sc = ly == 2. ? .42 : .55; vec3 t = tileC(ly, q * sc, dx * sc, dy * sc), n = tileN(ly, q * sc, dx * sc, dy * sc); diffuseColor.rgb *= mix(vec3(1.), t, near * .85); normal = normalize(normal + (viewMatrix * vec4(ax * n.x + ay * n.y, 0.)).xyz * .8 * near); } }
+      #include <normal_fragment_maps>`); };
+  const m = finish(bounce(snowy(raw)), 'paint', { coat: '.25' }), o = new THREE.Mesh(mergeGeometries(parts), m), G = new THREE.Group(); o.castShadow = o.receiveShadow = true; G.add(o, lights(lamps, { min: 2.2, out: 2.4 })); return G;
 }

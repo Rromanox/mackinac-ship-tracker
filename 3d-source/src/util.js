@@ -56,8 +56,8 @@ export function lights(list, { min = 1.6, night = true, out = 0 } = {}) {   // l
         float k = clamp(pow(px / s, .68), .1, 1.);
         if (dat.y > 0. && dat.y <= 3.9) k *= .15 + .85 * smoothstep(.35,.65,.5 + .5*sin((uTime / dat.y + dat.z) * 6.2832));
         if (dat.y > 3.9) { float a = (uTime / dat.y + dat.z) * 6.2832; k *= .2 + 1.1 * smoothstep(.962, .996, dot(normalize(cameraPosition.xz - (modelMatrix * vec4(position, 1.)).xz), vec2(sin(a), -cos(a)))); }   // a turning light: it flashes as its beam comes by
-        vC = color * uLamp * k; }`,
-    fragmentShader: `varying vec3 vC; void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = dot(q,q); if (r > 1.) discard; float a = exp(-r * 5.) ; gl_FragColor = vec4(vC * a, 1.); }`,
+        /* right up close a lamp is a soft glow, not a white ball */ vC = color * uLamp * k * mix(1., .1, smoothstep(8., 45., px / uPR)); }`,
+    fragmentShader: `varying vec3 vC; void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = dot(q,q); if (r > 1.) discard; float a = exp(-r * 5.) * (1. - r) * (1. - r); gl_FragColor = vec4(vC * a, 1.); }`,
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
   const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 20; o.onBeforeRender = () => { o.material.uniformsNeedUpdate = true; }; return o;
 }

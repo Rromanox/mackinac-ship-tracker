@@ -2,9 +2,14 @@
 // Vehicle frame, in metres: x = across, y = up from the road, z = forward.
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, bounce, snowy, clamp, lerp, lights, rng, smooth } from './util.js';
+import { U, bounce, snowy, clamp, lerp, lights, rest, rng, smooth } from './util.js';
 import { finish } from './surface.js';
 import { LANES } from './shore.js';
+import { ROUND, round } from './round.js';
+
+// The detailed shapes, one made per picture, when somebody first comes close to a car; `near` lists who wants to know where the camera is
+const fine = {}; let asked = false; function detail() { if (!asked) { asked = true; (async () => { for (const k of ROUND) { fine[k] = round(k); await rest(); } })().catch(e => console.warn('cars', e)); } return fine; }
+const near = []; export const besideCars = p => near.forEach(f => f(p));
 
 const GLASS = 0x18232c, TYRE = 0x141516, HUB = 0x9aa0a4, DARK = 0x1c1f22, HEAD = 0xe9eef0, TAIL = 0x8f0f0c, CHROME = 0xb4babd, WHITE = 0xe9eae6;
 // Every part carries its own colour; `paint` = 1 where the vehicle's paint goes, `gloss` = how rough it is
@@ -71,14 +76,19 @@ let coated; function paintwork() {
   return coated = mat;
 }
 // Cars standing still: { kind, col, x, n, y, h: which way the nose points, from north to the east }
-export function parked(list) { const G = new THREE.Group(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1); for (const kind of new Set(list.map(c => c.kind))) { const own = list.filter(c => c.kind === kind), m = new THREE.InstancedMesh(mergeGeometries(SHAPES[kind]().o), paintwork(), own.length); own.forEach((c, i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(c.x, c.y, -c.n), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - c.h), one)); m.setColorAt(i, new THREE.Color(c.col)); }); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); G.add(m); } return G; }
+export function parked(list) {
+  const G = new THREE.Group(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), lots = new Map(); for (const c of list) { const k = Math.round(c.x / 60) + ',' + Math.round(c.n / 60) + c.kind; lots.has(k) ? lots.get(k).push(c) : lots.set(k, [c]); }
+  for (const own of lots.values()) { const kind = own[0].kind, fill = g => { const m = new THREE.InstancedMesh(g, paintwork(), own.length); own.forEach((c, i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(c.x, c.y, -c.n), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - c.h), one)); m.setColorAt(i, new THREE.Color(c.col)); }); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); G.add(m); return m; }, rough = fill(mergeGeometries(SHAPES[kind]().o)), { center, radius } = rough.boundingSphere, reach = window.__small ? 30 : 85; let good = null;
+    near.push(p => { const d = p.distanceTo(center) - radius; if (d < reach * 1.5 && !good && detail()[kind] && d < reach) good = fill(fine[kind]); if (good) { const on = d < (good.visible ? reach * 1.15 : reach); good.visible = on; rough.visible = !on; } }); }
+  return G; }
 
 export function traffic({ from, to, onDeck, plaza }, count = 72) {
   const g = new THREE.Group(), R = rng(21), LEN = to - from, cars = [], pick = l => { let t = R() * l.reduce((a, [, w]) => a + w, 0); for (const [v, w] of l) if ((t -= w) <= 0) return v; return l[0][0]; };
   const mat = paintwork();
   const half = count >> 1; for (let i = 0; i < count; i++) { const kind = pick([['sedan', 26], ['suv', 34], ['pickup', 20], ['van', 9], ['semi', 11]]), semi = kind === 'semi', lane = semi || R() < .78 ? OUT : IN; cars.push({ kind, dir: i % 2 ? 1 : -1, s: ((i >> 1) + .15 + R() * .7) / half * LEN, v: semi ? 14 + R() * 1.5 : 18 + R() * 3.5, lane, x: lane, booth: LANES[semi ? 3 : R() * 4 | 0], color: semi ? RIG[R() * RIG.length | 0] : pick(PAINT) }); }
   for (const kind of Object.keys(SHAPES)) { const own = cars.filter(c => c.kind === kind); if (!own.length) continue; const { o, len, y } = SHAPES[kind](), m = new THREE.InstancedMesh(mergeGeometries(o), mat, own.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = kind; own.forEach((c, i) => { Object.assign(c, { m, i, len, y, now: c.v, w: kind === 'semi' ? .8 : .62 }); m.setColorAt(i, new THREE.Color(c.color)); }); g.add(m); }
-  const cl = lights(cars.flatMap(c => [-1, 1, -1, 1].map((_, k) => ({ p: [0, 0, 0], c: k < 2 ? 0xfff4dc : 0xff1a10, r: k < 2 ? .2 : .14, k: k < 2 ? .9 : .5 })))); g.add(cl);
+  const MOST = window.__small ? 4 : 14, good = {}, NONE = new THREE.Matrix4().makeScale(0, 0, 0), eye = new THREE.Vector3(0, 1e5, 0), paints = cars.map(c => new THREE.Color(c.color)), reach = window.__small ? 40 : 110; near.push(p => g.worldToLocal(eye.copy(p)));   // those right beside the camera are drawn in the detailed shape
+  const cl = lights(cars.flatMap(c => [-1, 1, -1, 1].map((_, k) => ({ p: [0, 0, 0], c: k < 2 ? 0xfff4dc : 0xff1a10, r: k < 2 ? .12 : .1, k: k < 2 ? 1.2 : .62 })))); g.add(cl);
 
   // Everyone keeps a distance; a faster driver moves to the inner lane, passes and comes back. `me` is the camera when it drives across.
   const me = { dir: 1, lane: IN, len: 5, now: 20, v: 20, s: 0 }, ahead = (c, lane, all) => { let gap = 1e9, who = null; for (const o of all) { if (o === c || o.dir !== c.dir || o.lane !== lane) continue; const d = ((o.s - c.s) % LEN + LEN) % LEN - (o.len + c.len) / 2; if (d < gap) { gap = d; who = o; } } return { gap, who }; };
@@ -88,13 +98,14 @@ export function traffic({ from, to, onDeck, plaza }, count = 72) {
   const M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), top = new THREE.Vector3();
   function update(dt, drive) {
     if (drive != null) me.s = drive - from; const all = drive != null ? [...cars, me] : cars, lp = cl.geometry.attributes.position;
+    for (const k in good) good[k].count = 0; const low = eye.y < 200;
     cars.forEach((c, n) => {
       const { gap, who } = ahead(c, c.lane, all), other = c.lane === OUT ? IN : OUT; let want = c.v; c.hold = Math.max(0, (c.hold || 0) - dt);
       if (who && gap < 12 + c.now * 1.4) { want = Math.min(c.v, gap < 9 ? who.now * .85 : who.now); if (!c.hold && c.kind !== 'semi' && c.v > who.now + .8 && free(c, other, all, 34, 24)) { c.lane = other; c.hold = 6; } }
       else if (!c.hold && c.lane === IN && free(c, OUT, all, 70, 22)) { c.lane = OUT; c.hold = 6; }
       if (drive != null && c.dir === 1 && c.lane === IN) { let d = ((c.s - me.s) % LEN + LEN) % LEN; if (d > LEN / 2) d -= LEN; if (Math.abs(d) < 16 && free(c, OUT, all, 3, 3)) { c.lane = OUT; c.hold = 8; } }
       want = Math.min(want, toll(c, c.dir > 0 ? from + c.s : to - c.s)); c.now += clamp(want - c.now, -4 * dt, 1.6 * dt); c.s = (c.s + c.now * dt) % LEN; const step = clamp(c.lane - c.x, -1.3 * dt, 1.3 * dt); c.x += step;
-      const u = c.dir > 0 ? from + c.s : to - c.s, x = c.dir * across(c, u, c.x); a.copy(onDeck(u, x, .1)); b.copy(onDeck(u + c.dir, c.dir * across(c, u + c.dir, c.x) + (dt ? c.dir * step / dt / Math.max(c.now, 5) : 0), .1)).sub(a).normalize(); side.crossVectors(up, b).normalize(); M.makeBasis(side, top.crossVectors(b, side), b).setPosition(a); c.m.setMatrixAt(c.i, M);
+      const u = c.dir > 0 ? from + c.s : to - c.s, x = c.dir * across(c, u, c.x); a.copy(onDeck(u, x, .02)); b.copy(onDeck(u + c.dir, c.dir * across(c, u + c.dir, c.x) + (dt ? c.dir * step / dt / Math.max(c.now, 5) : 0), .02)).sub(a).normalize(); side.crossVectors(up, b).normalize(); M.makeBasis(side, top.crossVectors(b, side), b).setPosition(a); let f = null; if (low && c.kind !== 'semi' && a.distanceTo(eye) < reach && detail()[c.kind]) { f = good[c.kind]; if (!f) { f = good[c.kind] = new THREE.InstancedMesh(fine[c.kind], mat, MOST); f.setColorAt(0, paints[n]); f.castShadow = f.receiveShadow = true; f.frustumCulled = false; f.count = 0; g.add(f); } if (f.count >= MOST) f = null; } if (f) { f.setMatrixAt(f.count, M); f.setColorAt(f.count++, paints[n]); f.instanceColor.needsUpdate = true; } c.m.setMatrixAt(c.i, f ? NONE : M);
       const h = c.len / 2 + .12; for (let k = 0; k < 4; k++) { const f = k < 2 ? h : -h, sx = (k % 2 ? 1 : -1) * c.w; lp.setXYZ(n * 4 + k, a.x + b.x * f + side.x * sx, a.y + b.y * f + c.y[k < 2 ? 0 : 1], a.z + b.z * f + side.z * sx); }
     });
     g.children.forEach(m => { if (m.isInstancedMesh) m.instanceMatrix.needsUpdate = true; }); lp.needsUpdate = true;
