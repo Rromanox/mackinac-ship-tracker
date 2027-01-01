@@ -2,7 +2,8 @@
 // Lines from OpenStreetMap, widths and layout from the USGS aerial photo. The road carries on where the deck ends, in the same measure u.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lerp, lights, rng, smooth, thin, wet } from './util.js';
+import { AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lerp, lights, rng, smooth, thin } from './util.js';
+import { finish, wet } from './surface.js';
 
 // [metres east, metres north of the middle of the bridge, height of the road, half its width]
 const S_LINE = [[-342, -3168.6, 9, 8.1], [-346, -3212, 8.7, 9], [-354, -3290, 7.8, 9.5], [-361, -3368, 7.5, 9.5], [-369, -3446, 7.9, 9.5], [-376, -3520, 9, 10], [-385, -3594, 10.8, 10], [-396, -3690, 14.2, 10], [-400, -3727, 15, 10], [-405, -3782, 15, 10], [-412, -3864, 13.2, 10], [-421, -3939, 13.2, 10], [-432, -4054, 14.3, 10], [-440, -4118, 12.2, 10], [-457, -4300, 9.6, 10], [-474, -4470, 7.4, 10], [-502, -4755, 9, 10]];
@@ -89,7 +90,7 @@ export function buildShore(small) {
   for (const x of [-30, -26, 26, 30]) for (const e of [-1, 1]) if (Math.abs(x) === 30) add(box(.4, 5.8, .4, x, 2.9, e * 3.9), CREAM);
   const lanes = [...LANES, 26.2].flatMap(x => [-x, x]); for (const x of lanes) for (const e of [-1, 1]) { const go = (e > 0) === (x > 0); add(box(1.05, 1.05, .16, x, 6.35, e * 4.98), 0x16191b); L.push({ p: [x, 6.35, e * 5.12], c: go ? 0x36ff86 : 0xff2a1c, r: .3, k: 1.3 }); }   // e > 0 faces south, to the northbound traffic
   for (const x of lanes) for (const z of [-2.6, 2.6]) L.push({ p: [x, 5.6, z], c: 0xfff4e0, r: .45, k: 1.1 });
-  const pm = new THREE.Mesh(mergeGeometries(parts), snowy(bounce(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62 })), .95, .05)); pm.castShadow = pm.receiveShadow = true;
+  const pm = new THREE.Mesh(mergeGeometries(parts), finish(snowy(bounce(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62 })), .95, .05), 'paint', { coat: '.3' })); pm.castShadow = pm.receiveShadow = true;
   const shine = pm.material.onBeforeCompile; pm.material.onBeforeCompile = (sh, r) => { shine(sh, r); sh.uniforms.uLamp = U.uLamp; sh.fragmentShader = 'uniform float uLamp;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1.,.93,.8) * uLamp * .018;'); };
   const plaza = new THREE.Group(), fwd = new THREE.Vector3(hub.r.z, 0, -hub.r.x); plaza.matrixAutoUpdate = false; const lamps = L.splice(L.findIndex(l => Array.isArray(l.p)));
   plaza.matrix.makeBasis(hub.r, new THREE.Vector3(0, 1, 0), fwd.clone().negate()).setPosition(hub.p); plaza.add(pm, lights(lamps)); g.add(plaza);

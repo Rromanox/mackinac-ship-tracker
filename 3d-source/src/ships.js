@@ -2,6 +2,7 @@
 // classic lakers (pilothouse forward), modern self-unloaders (all houses aft), tug-barges, ocean "salties" with cranes, cruise ships, Coast Guard cutters, tugs.
 import * as THREE from 'three';
 import { FT, KN, U, canvasTex, clamp, lerp, lights, rng, smooth, toWorld } from './util.js';
+import { finish } from './surface.js';
 
 const key = n => (n || '').toUpperCase().replace(/^(THE|USCGC|CGC|CG|R\/V|M\/V)\s+/, '').replace(/[^A-Z0-9]/g, '');
 // Colours checked against photos of the real ships. bands: [from, to, colour] up the funnel. stripe: the slanted bow bands. bow: a band along the top of the bow
@@ -91,7 +92,7 @@ class Kit {
 const _c = new THREE.Color(); let _rail;
 function railMat() { if (_rail) return _rail; const t = canvasTex(64, 64, (x, W, H) => { x.clearRect(0, 0, W, H); x.fillStyle = '#e9e9e4'; x.fillRect(0, 0, 4, H); for (const y of [1, 21, 41]) x.fillRect(0, y, W, 4); }); t.wrapS = THREE.RepeatWrapping; _rail = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: .6 }); _rail.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); }; return _rail; }
 
-const shipMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .58, metalness: .04, side: THREE.DoubleSide });
+export const shipMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .58, metalness: .04, side: THREE.DoubleSide });
 shipMat.onBeforeCompile = sh => { sh.uniforms.uLamp = U.uLamp; sh.uniforms.uSnow = U.uSnow;
   sh.vertexShader = 'attribute vec3 cell; varying vec3 vCell; varying vec3 vL; varying vec3 vNl;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCell = cell; vL = position; vNl = normal;');
   sh.fragmentShader = `uniform float uLamp,uSnow; varying vec3 vCell; varying vec3 vL; varying vec3 vNl; float hs(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
@@ -104,6 +105,7 @@ shipMat.onBeforeCompile = sh => { sh.uniforms.uLamp = U.uLamp; sh.uniforms.uSnow
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.89,.92), uSnow * smoothstep(.6, .95, vNl.y) * .7);`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .12, win);')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.,.8,.52) * win * lit * uLamp * .16 + diffuseColor.rgb * vec3(1.,.9,.7) * uLamp * (vCell.x > .5 ? .014 : .003);'); };
+finish(shipMat, 'paint', { coat: 'mix(.3, .95, win)', rough: 'mix(roughnessFactor, .04, win)', glass: 'win', key: 'ship' });
 
 // The shell. tops = height of the plating along the ship [0 stern … 1 stem], bul = how far it stands above the deck there.
 // Her paint is one drawn texture: both sides and the stern, so names, stripes, draft marks and rust sit where they belong
@@ -121,7 +123,7 @@ function hull(k, { L, B, x0 = -L / 2, tops, bul = [[0, 0]], bow, stern, paint, d
       const text = (s, m, y, h, col, { a = 1, wide = 1, align = 'center', weight = 700 } = {}) => { c.save(); c.globalAlpha = a; c.translate(fx(m), fy(y)); c.scale(kx * h / 72 * wide, ky * h / 72); c.font = weight + ' 100px "Segoe UI", Arial, sans-serif'; c.textAlign = align; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, 0, 0); c.restore(); };
       const poly = (pts, col) => { c.fillStyle = hex(col); c.beginPath(); pts.forEach(([m, y], i) => c[i ? 'lineTo' : 'moveTo'](fx(m), fy(y))); c.fill(); };
       paint({ side, fill, text, poly, L: span, HI, LOW, top: m => pl(tops, m / L) }); c.restore(); } });
-  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(.78, .73, .73), roughness: .66, metalness: .03, side: THREE.DoubleSide })); mesh.castShadow = mesh.receiveShadow = true;
+  const mesh = new THREE.Mesh(g, finish(new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(.78, .73, .73), roughness: .62, metalness: .03, side: THREE.DoubleSide }), 'plate', { coat: '.45', key: 'hull' })); mesh.castShadow = mesh.receiveShadow = true;
   return { mesh, deck: x => deckY(clamp((x - x0) / L)), edge: x => half(clamp((x - x0) / L), 1), top: x => pl(tops, clamp((x - x0) / L)) };
 }
 

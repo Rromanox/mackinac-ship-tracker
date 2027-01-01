@@ -30,7 +30,7 @@ async function skyPrograms(gen, renderer) {
 
 class FogEffect extends Effect {   // haze, snow and fog between the camera and things; the horizon goes with them
   constructor(camera) {
-    super('StraitsFog', `uniform vec3 uFogC; uniform vec3 uWB; uniform float uDens; uniform float uBank; uniform float uTop; uniform float uTime; uniform mat4 uInvP; uniform mat4 uInvV; uniform vec3 uCam; uniform float uRain;
+    super('StraitsFog', `uniform vec3 uFogC; uniform vec3 uWB; uniform float uDens; uniform float uBank; uniform float uTop; uniform float uTime; uniform mat4 uInvP; uniform mat4 uInvV; uniform vec3 uCam; uniform float uRain; uniform sampler2D tAir; uniform float uAir;
       float fh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(fh(i), fh(i+vec2(1,0)), f.x), mix(fh(i+vec2(0,1)), fh(i+vec2(1,1)), f.x), f.y); }
       float layer(float d, float dy, float H){ float a = max(uCam.y, 0.) / H, k = dy * d / H, b = max(a + k, 0.); return d * (abs(k) < 1e-3 ? exp(-a) : (exp(-a) - exp(-b)) / k); }   // how much air of that layer lies along the way
@@ -41,8 +41,8 @@ class FogEffect extends Effect {   // haze, snow and fog between the camera and 
         if (uBank > 0.) { float to = min(d, uCam.y > uTop && dir.y < 0. ? (uTop - uCam.y) / dir.y : 1.2 / uBank); vec2 q = (uCam.xz + dir.xz * to) / 420. + uTime * vec2(.006, .0025); float n = fn(q) * .6 + fn(q * 2.7 + 7.) * .4; path += layer(d, dir.y, uTop) * uBank * mix(1., .45 + 1.1 * n, smoothstep(30000., 6000., to)); }   // the bank drifts, thicker here and thinner there
         if (uRain > .02) { vec2 q = dir.xz / max(length(dir.xz), .05); float n = fn(q * 9. + uTime * .035) * .6 + fn(q * 31. + vec2(uTime * .09, dir.y * 2.5)) * .4; path *= 1. + uRain * 1.1 * (n - .42) * smoothstep(120., 1400., d) * smoothstep(-.2, -.03, dir.y); }   // far off the rain hangs in curtains, some thicker, moving across
         path *= mix(1., .5, smoothstep(4., 40., dot(c.rgb, vec3(.333)) / max(dot(uFogC, vec3(.333)), 1e-7)));   // a lamp carries about twice as far as an unlit thing
-        float f = 1. - exp(-path); vec3 s = mix(c.rgb, uFogC, clamp(f, 0., 1.)); if (!(s.r + s.g + s.b < 1e5)) s = uFogC; o = vec4(max(s, 0.) * uWB, c.a); }`,
-      { attributes: EffectAttribute.DEPTH, uniforms: new Map([['uFogC', new THREE.Uniform(new THREE.Color())], ['uWB', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['uDens', new THREE.Uniform(0)], ['uInvP', new THREE.Uniform(new THREE.Matrix4())], ['uInvV', new THREE.Uniform(new THREE.Matrix4())], ['uBank', new THREE.Uniform(0)], ['uTop', new THREE.Uniform(48)], ['uTime', U.uTime], ['uCam', new THREE.Uniform(new THREE.Vector3())], ['uRain', new THREE.Uniform(0)]]) });
+        float f = 1. - exp(-path); vec3 s = mix(c.rgb, uFogC, clamp(f, 0., 1.)); if (!(s.r + s.g + s.b < 1e5)) s = uFogC; if (uAir > 0.) { vec3 a = texture2D(tAir, uv).rgb; s += a / (1. + .55 * uAir * max(a.r, max(a.g, a.b))); }   /* light in the air, held back where many lamps add up */ o = vec4(max(s, 0.) * uWB, c.a); }`,
+      { attributes: EffectAttribute.DEPTH, uniforms: new Map([['uFogC', new THREE.Uniform(new THREE.Color())], ['uWB', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['uDens', new THREE.Uniform(0)], ['uInvP', new THREE.Uniform(new THREE.Matrix4())], ['uInvV', new THREE.Uniform(new THREE.Matrix4())], ['uBank', new THREE.Uniform(0)], ['uTop', new THREE.Uniform(48)], ['uTime', U.uTime], ['uCam', new THREE.Uniform(new THREE.Vector3())], ['uRain', new THREE.Uniform(0)], ['tAir', new THREE.Uniform(null)], ['uAir', new THREE.Uniform(0)]]) });
     this.cam = camera;
   }
   update() { this.uniforms.get('uInvP').value.copy(this.cam.projectionMatrixInverse); this.uniforms.get('uInvV').value.copy(this.cam.matrixWorld); this.uniforms.get('uCam').value.copy(this.cam.position); }
@@ -57,7 +57,7 @@ export class Environment {
     this.fromECEF = new THREE.Matrix4().extractRotation(this.toECEF).transpose();
     this.sun = new SunDirectionalLight({ distance: 4000 }); this.sun.castShadow = true; this.sun.shadow.mapSize.set(4096, 4096); this.sun.shadow.camera.near = 100; this.sun.shadow.camera.far = 9000; this.sun.shadow.normalBias = .6; this.sun.shadow.bias = -.0002;
     this.sky = new SkyLightProbe(); this.moon = new THREE.DirectionalLight(0xaec4ff, 0); this.fill = new THREE.HemisphereLight(0x8fb0e0, 0x20242a, 0); this.cloudFill = new THREE.HemisphereLight(0xffffff, 0x6a6a6a, 0);
-    this.skyMat = new SkyMaterial(); this.skyMat.depthWrite = false; const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMat); sky.frustumCulled = false; sky.renderOrder = -10;
+    this.skyMat = new SkyMaterial(); this.skyMat.depthWrite = false; const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMat); sky.frustumCulled = false; sky.renderOrder = -10; this.skyMesh = sky;
     this.aerial = new AerialPerspectiveEffect(camera, { correctGeometricError: false }); this.fog = new FogEffect(camera);
     scene.add(this.sun, this.sun.target, this.sky, this.moon, this.moon.target, this.fill, this.cloudFill, sky);
     this.sunDir = new THREE.Vector3(); this.moonDir = new THREE.Vector3(); this.sunLocal = new THREE.Vector3(0, 1, 0); this.moonLocal = new THREE.Vector3(0, 1, 0); this.eci = new THREE.Matrix4();

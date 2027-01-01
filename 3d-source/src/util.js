@@ -54,13 +54,15 @@ export function lights(list, { min = 1.6, night = true, out = 0 } = {}) {   // l
 
         float px = dat.x * 2. / (uPix * d); float s = max(px, uMin * uPR); gl_PointSize = min(s * 2.2, 90.);
         float k = clamp(pow(px / s, .68), .1, 1.);
-        if (dat.y > 0.) k *= .15 + .85 * smoothstep(.35,.65,.5 + .5*sin((uTime / dat.y + dat.z) * 6.2832));
+        if (dat.y > 0. && dat.y <= 3.9) k *= .15 + .85 * smoothstep(.35,.65,.5 + .5*sin((uTime / dat.y + dat.z) * 6.2832));
+        if (dat.y > 3.9) { float a = (uTime / dat.y + dat.z) * 6.2832; k *= .2 + 1.1 * smoothstep(.962, .996, dot(normalize(cameraPosition.xz - (modelMatrix * vec4(position, 1.)).xz), vec2(sin(a), -cos(a)))); }   // a turning light: it flashes as its beam comes by
         vC = color * uLamp * k; }`,
     fragmentShader: `varying vec3 vC; void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = dot(q,q); if (r > 1.) discard; float a = exp(-r * 5.) ; gl_FragColor = vec4(vC * a, 1.); }`,
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
   const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 20; o.onBeforeRender = () => { o.material.uniformsNeedUpdate = true; }; return o;
 }
 export const LPR = { value: 1 };
+export const AIR = [];   // lists of lamps whose light shows in the air (shafts.js takes them from here)
 
 // Thin things (hanger ropes, poles) get at least ~a pixel of width and fade instead of breaking into dots
 export function thin(material, width) {
@@ -83,13 +85,6 @@ export function snowy(mat, top = .9, side = .12) {
   const was = mat.onBeforeCompile, id = 'snowy' + bounced++, key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => id;
   mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uSnow = U.uSnow; if (!/uniform float [\w,]*uSnow/.test(sh.fragmentShader)) sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader; sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { float up = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93,.94,.95), uSnow * max(${side.toFixed(2)}, ${top.toFixed(2)} * smoothstep(.3, .75, up))); }`); };
-  return mat;
-}
-// Rain on roads and decks: darker, and seen at a slant they shine with the sky
-export function wet(mat, k = 1) {
-  const was = mat.onBeforeCompile, id = 'wet' + bounced++; mat.customProgramCacheKey = () => id;
-  mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uWet = U.uWet; sh.uniforms.uSheen = U.uBounce; sh.fragmentShader = 'uniform float uWet; uniform vec3 uSheen;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-    { float wk = uWet * ${k.toFixed(2)}, gr = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); diffuseColor.rgb *= 1. - .5 * wk; roughnessFactor = mix(roughnessFactor, .28, wk); totalEmissiveRadiance += uSheen * wk * (.05 + 2.1 * gr * gr * gr * gr); }`); };
   return mat;
 }
 export function bounce(mat) {

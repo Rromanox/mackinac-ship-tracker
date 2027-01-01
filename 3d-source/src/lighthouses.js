@@ -2,7 +2,8 @@
 // Smaller measures, such as windows and porches, are by eye. The big lights blink with their real colour and rhythm where that is published.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bounce, lights, rng, snowy } from './util.js';
+import { AIR, bounce, lights, rng, snowy } from './util.js';
+import { finish } from './surface.js';
 
 const CREAM = 0xc9b283, WHITE = 0xf1efe8, RED = 0xb3202a, BLACK = 0x1c1d20, STONE = 0xa9a596, BRICK = 0x8a3a2c, GLASS = 0x35424a, PANE = 0x1b2329, SLATE = 0x4a4d52;
 
@@ -55,5 +56,6 @@ export function lighthouses(height) {
   { // Cheboygan Crib, 1884: small, white and eight-sided, now at the river's mouth
     const y = ground(20395, -17688, 1.6); at(20395, -17688, y); drum(0, 0, 2.2, 1.5, -.5, 4.7, WHITE, 8); drum(0, 0, 1.55, 1.8, 4.3, 4.8, WHITE, 8); box(0, 1.9, .9, .3, 0, 2, RED); lantern(0, 0, 4.8, 1.2, 2, { deck: WHITE, rail: WHITE, frame: WHITE, roof: RED, k: 8, out: .55 }); }
 
-  const m = bounce(snowy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide, flatShading: false }))), o = new THREE.Mesh(mergeGeometries(parts), m), G = new THREE.Group(); o.castShadow = o.receiveShadow = true; G.add(o, lights(lamps, { min: 2.2, out: 2.4 })); return G;
+  AIR.push(lamps.map((l, i) => ({ ...l, turn: i * .37 % 1, beam: l.blink > 3.9 ? 2400 : 0 })));
+  const m = finish(bounce(snowy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide, flatShading: false }))), 'paint', { coat: '.25' }), o = new THREE.Mesh(mergeGeometries(parts), m), G = new THREE.Group(); o.castShadow = o.receiveShadow = true; G.add(o, lights(lamps, { min: 2.2, out: 2.4 })); return G;
 }

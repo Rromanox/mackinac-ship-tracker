@@ -2,6 +2,7 @@
 // town.bin and trees-town.bin are small gzip files of whole numbers. What a wall looks like (siding, windows, doors, shop fronts) is drawn by kind: nobody has measured that.
 import * as THREE from 'three';
 import { U, bounce, late, rest, rng } from './util.js';
+import { finish } from './surface.js';
 
 const HOUSE = [0xe9e5da, 0xdcd6c6, 0xc3bdae, 0xa6b0b3, 0xcdb994, 0xf2f0ea, 0x8a979a, 0xb7a58c, 0xd8dcd9, 0x8c6f5c], LODGE = [0xefe9dc, 0xe2d8c3, 0xd9cdb4, 0xf3f1ec, 0xc9b896], SHOP = [0xd8c7a4, 0xb5533f, 0x5e7f78, 0xe8dfca, 0x7c8ea0, 0xc79a5b, 0x93614c, 0xeeeae0], TRADE = [0xcfcabd, 0xb9b3a6, 0xe0dccf, 0xa79a88], TRIM = new THREE.Color(0xf1eee6);
 
@@ -12,7 +13,7 @@ export async function town(buf, isle) {
   const a = new Int16Array(buf), r = rng(11), squares = new Map(),  BX = a[1], BN = a[2]; let i = 3; let pos, nor, col, wal, par; const n3 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   let gone = false; const put = (p, n, c, u, v, t, s, e) => { if (gone) return; pos.push(p[0], p[1], p[2]); nor.push(n.x, n.y, n.z); col.push(c.r, c.g, c.b); wal.push(u, v); par.push(t, s, e); };
   for (let b = 0; b < a[0]; b++) { if (late()) await rest(); { const k = Math.floor((a[i + 3] + BX) / SQUARE) + ',' + Math.floor((a[i + 4] + BN) / SQUARE); if (!squares.has(k)) squares.set(k, [[], [], [], [], []]); [pos, nor, col, wal, par] = squares.get(k); }
-    const kind = a[i++], rg = a[i++], bl = a[i++], ox = a[i++] + BX, on = (gone = !isle && Math.hypot(a[i - 1] + BX + 118, a[i] + BN + 3096) < 9, a[i++] + BN), gy = a[i++] / 50, s = r(), roof = new THREE.Color(((rg >> 7) & 255) << 16 | (rg & 127) << 9 | bl), set = [isle ? WHITE : HOUSE, LODGE, isle ? MAIN : SHOP, isle ? WHITE : HOUSE, TRADE, [0xeceae2], [0xd3c0aa], [0xf6f4ee], [0xd2cec2]][kind], wall = new THREE.Color(set[r() * set.length | 0]);
+    const kind = a[i++], rg = a[i++], bl = a[i++], ox = a[i++] + BX, on = (gone = !isle && (kind === 5 || kind === 6 || Math.hypot(a[i - 1] + BX + 118, a[i] + BN + 3096) < 9), a[i++] + BN)   /* the two motels are built in motels.js */, gy = a[i++] / 50, s = r(), roof = new THREE.Color(((rg >> 7) & 255) << 16 | (rg & 127) << 9 | bl), set = [isle ? WHITE : HOUSE, LODGE, isle ? MAIN : SHOP, isle ? WHITE : HOUSE, TRADE, [0xeceae2], [0xd3c0aa], [0xf6f4ee], [0xd2cec2]][kind], wall = new THREE.Color(set[r() * set.length | 0]);
     const at = k => [ox + a[k] / 25, a[k + 2] / 50, -(on + a[k + 1] / 25)];
     for (let p = a[i++]; p > 0; p--) { const rings = []; for (let q = a[i++]; q > 0; q--) { const R = []; for (let m = a[i++]; m > 0; m--) { R.push(at(i)); i += 3; } rings.push(R); }
       const flat = rings.map(R => R.map(v => new THREE.Vector2(v[0], v[2]))), all = rings.flat(); 
@@ -41,5 +42,5 @@ export async function town(buf, isle) {
           glass *= on; rim *= on; door *= low + (1. - low) * on * max(own, step(kd, 1.5) * step(.5, kd)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.85,.82), rim * .9); diffuseColor.rgb = mix(diffuseColor.rgb, dc, door); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.085,.11) + .07 * hh(id * 3.1 + sd), glass); lit = step(kd == 2. ? .3 : .56, hh(id + sd * 37.)); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .14, glass);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.,.74,.42) * glass * lit * uLamp * .05 * (.5 + vPr.y);'); };
-  m.customProgramCacheKey = () => 'town'; bounce(m); const G = new THREE.Group(); for (const S of squares.values()) { const g = new THREE.BufferGeometry(); [['position', 3], ['normal', 3], ['color', 3], ['wal', 2], ['par', 3]].forEach(([k, n], j) => g.setAttribute(k, new THREE.Float32BufferAttribute(S[j], n))); g.computeBoundingSphere(); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; G.add(o); if (late()) await rest(); } return G;
+  m.customProgramCacheKey = () => 'town'; finish(bounce(m), 'none', { coat: 'glass * .9', rough: 'mix(roughnessFactor, .05, glass)', key: 'town' }); const G = new THREE.Group(); for (const S of squares.values()) { const g = new THREE.BufferGeometry(); [['position', 3], ['normal', 3], ['color', 3], ['wal', 2], ['par', 3]].forEach(([k, n], j) => g.setAttribute(k, new THREE.Float32BufferAttribute(S[j], n))); g.computeBoundingSphere(); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; G.add(o); if (late()) await rest(); } return G;
 }
