@@ -5,7 +5,7 @@
  */
 // search.js — what Google and the other search engines read first: /robots.txt and /sitemap.xml.
 // The sitemap lists the public pages, and one page for every ship that has passed under the bridge.
-const PAGES = [['/passages', 'hourly'], ['/3d', 'weekly'], ['/upcoming', 'always'], ['/map', 'always'], ['/traffic', 'daily'], ['/conditions', 'always'], ['/live', 'daily'], ['/live/freighter', 'daily']];
+const PAGES = [['/passages', 'hourly'], ['/3d', 'weekly'], ['/water', 'hourly'], ['/deep', 'weekly'], ['/upcoming', 'always'], ['/map', 'always'], ['/traffic', 'daily'], ['/conditions', 'always'], ['/live', 'daily'], ['/live/freighter', 'daily']];
 const xml = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const letters = s => String(s || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const shipUrl = (site, name) => site + '/passages?ship=' + encodeURIComponent(name);

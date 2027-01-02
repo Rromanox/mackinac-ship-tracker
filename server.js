@@ -191,7 +191,7 @@ app.use('/flags', express.static(path.join(__dirname, 'flags'), { maxAge: '30d' 
 const SITE = path.join(__dirname, 'site');
 ['extras.css', 'extras.js', 'sw.js', 'app.webmanifest', 'site.css', 'owner.css', 'straits.js', 'flight.js', 'weather.js', 'livecam.js', 'bridge-map.js'].forEach(f =>
   app.get('/' + f, (req, res) => res.sendFile(path.join(SITE, f))));
-['open', 'bed', 'brand'].forEach(d => app.use('/' + d, express.static(path.join(SITE, d), { maxAge: '7d', index: false })));
+['open', 'bed', 'brand', 'lake'].forEach(d => app.use('/' + d, express.static(path.join(SITE, d), { maxAge: '7d', index: false })));
 // no-store: Safari then lets go of the page, and its graphics memory, as soon as the visitor leaves it
 app.get('/3d', (req, res) => res.sendFile(path.join(SITE, '3d', '3d.html'), { cacheControl: false, headers: { 'Cache-Control': 'no-store' } }));
 app.use('/assets', express.static(path.join(SITE, '3d', 'assets'), { maxAge: '365d', immutable: true, index: false }));   // names change with every build
@@ -232,6 +232,19 @@ app.get('/api/waves', async (req, res) => {   // wave height, period and directi
   if (!w) return res.status(502).json({ error: 'no waves right now' });
   res.set('Cache-Control', 'public, max-age=600').json(w);
 });
+const lake = require('./lake');   // currents, ice and water temperature, for /water and /deep
+app.get('/api/currents', async (req, res) => {
+  const [c, temp] = await Promise.all([lake.currents(), lake.temp()]);
+  if (!c) return res.status(502).json({ error: 'no currents right now' });
+  res.set('Cache-Control', 'public, max-age=900').json({ ...c, temp });
+});
+app.get('/api/ice', async (req, res) => {
+  const c = await lake.ice();
+  if (!c) return res.status(502).json({ error: 'no ice chart right now' });
+  res.set('Cache-Control', 'public, max-age=3600').json(c);
+});
+app.get('/api/water-temp', async (req, res) => { const t = await lake.temp(); res.set('Cache-Control', 'public, max-age=600').json(t || {}); });
+['water', 'deep'].forEach(p => app.get('/' + p, (req, res) => res.sendFile(path.join(__dirname, p + '.html'))));
 const { aurora } = require('./aurora');
 app.get('/api/aurora', async (req, res) => {   // how strong the northern lights are, for the 3D view
   const a = await aurora().catch(() => null);

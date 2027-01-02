@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { Effect, EffectAttribute } from 'postprocessing';
 import { AerialPerspectiveEffect, PrecomputedTexturesGenerator, SkyLightProbe, SkyMaterial, StarsGeometry, StarsMaterial, SunDirectionalLight, getECIToECEFRotationMatrix, getMoonDirectionECI, getSunDirectionECI } from '@takram/three-atmosphere';
 import { Ellipsoid, Geodetic, radians } from '@takram/three-geospatial';
+import { Clouds } from './clouds.js';
 import { ORIGIN, U, early, clamp, lerp, rng, smooth } from './util.js';
 
 // Phones load the sky's tables ready-made (made once with PrecomputedTexturesGenerator on the grid in vite.config.js) instead of working them out: brightness on a log scale in steps of 1/100, stored as differences
 async function bakedAir() {
   const r = await early('/sky/air.bin'); if (!r.ok) throw new Error('HTTP ' + r.status); const by = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); let at = 0;
-  const half = new Uint16Array(4096); for (let i = 0; i < 4096; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.max(0, 2 ** ((i - 2300) / 100) - 2 ** -23));
+  const half = new Uint16Array(4096); for (let i = 0; i < 4096; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.min(65504, Math.max(0, 2 ** ((i - 2300) / 100) - 2 ** -23)));
   const take = (w, h, d) => { const n = w * h * d, out = new Uint16Array(n * 4), v = new Int32Array(n), all = n * 4, row = w, page = w * h;
     for (let c = 0; c < 4; c++) { const o = at + c * n; for (let i = 0; i < n; i++) { const u = by[o + i] | by[o + i + all] << 8; v[i] = (u >>> 1) ^ -(u & 1); }
       for (let i = 0; i < n; i++) if (i % page >= row) v[i] += v[i - row]; for (let i = page; i < n; i++) v[i] += v[i - page];
@@ -30,19 +31,20 @@ async function skyPrograms(gen, renderer) {
 
 class FogEffect extends Effect {   // haze, snow and fog between the camera and things; the horizon goes with them
   constructor(camera) {
-    super('StraitsFog', `uniform vec3 uFogC; uniform vec3 uWB; uniform float uDens; uniform float uBank; uniform float uTop; uniform float uTime; uniform mat4 uInvP; uniform mat4 uInvV; uniform vec3 uCam; uniform float uRain; uniform sampler2D tAir; uniform float uAir;
+    super('StraitsFog', `uniform vec3 uFogC; uniform vec3 uWB; uniform float uDens; uniform float uBank; uniform float uTop; uniform float uTime; uniform mat4 uInvP; uniform mat4 uInvV; uniform vec3 uCam; uniform float uRain; uniform sampler2D tAir; uniform float uAir, uMix, uShade; uniform sampler2D sA, sB, tAO; uniform vec3 uSunL;
       float fh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(fh(i), fh(i+vec2(1,0)), f.x), mix(fh(i+vec2(0,1)), fh(i+vec2(1,1)), f.x), f.y); }
       float layer(float d, float dy, float H){ float a = max(uCam.y, 0.) / H, k = dy * d / H, b = max(a + k, 0.); return d * (abs(k) < 1e-3 ? exp(-a) : (exp(-a) - exp(-b)) / k); }   // how much air of that layer lies along the way
       void mainImage(const in vec4 c, const in vec2 uv, const in float depth, out vec4 o) {
         vec4 v = uInvP * vec4(uv * 2. - 1., depth * 2. - 1., 1.); v.xyz /= v.w; vec3 dir = normalize((uInvV * vec4(normalize(v.xyz), 0.)).xyz);
-        float far = step(.9999999, depth); float d = mix(length(v.xyz), 9e4, far);
+        float far = step(.9999999, depth); float d = mix(length(v.xyz), 9e4, far); vec3 base = c.rgb;
+        if (far < .5) { base *= mix(1., texture2D(tAO, uv).r, smoothstep(2600., 900., d)); if (uShade > .01) { vec3 w = uCam + dir * d; vec2 q = (w.xz + uSunL.xz / max(uSunL.y, .12) * 1100.) / 30000. + .5; float s = mix(texture2D(sA, q).r, texture2D(sB, q).r, uMix); base *= mix(vec3(1.), vec3(.52, .58, .68), s * uShade * smoothstep(14000., 9000., length(w.xz))); } }   // the shadows of the clouds, which lie over lake and land alike
         float path = layer(d, dir.y, 420.) * uDens;
         if (uBank > 0.) { float to = min(d, uCam.y > uTop && dir.y < 0. ? (uTop - uCam.y) / dir.y : 1.2 / uBank); vec2 q = (uCam.xz + dir.xz * to) / 420. + uTime * vec2(.006, .0025); float n = fn(q) * .6 + fn(q * 2.7 + 7.) * .4; path += layer(d, dir.y, uTop) * uBank * mix(1., .45 + 1.1 * n, smoothstep(30000., 6000., to)); }   // the bank drifts, thicker here and thinner there
         if (uRain > .02) { vec2 q = dir.xz / max(length(dir.xz), .05); float n = fn(q * 9. + uTime * .035) * .6 + fn(q * 31. + vec2(uTime * .09, dir.y * 2.5)) * .4; path *= 1. + uRain * 1.1 * (n - .42) * smoothstep(120., 1400., d) * smoothstep(-.2, -.03, dir.y); }   // far off the rain hangs in curtains, some thicker, moving across
-        path *= mix(1., .5, smoothstep(4., 40., dot(c.rgb, vec3(.333)) / max(dot(uFogC, vec3(.333)), 1e-7)));   // a lamp carries about twice as far as an unlit thing
-        float f = 1. - exp(-path); vec3 s = mix(c.rgb, uFogC, clamp(f, 0., 1.)); if (!(s.r + s.g + s.b < 1e5)) s = uFogC; if (uAir > 0.) { vec3 a = texture2D(tAir, uv).rgb; s += a / (1. + .55 * uAir * max(a.r, max(a.g, a.b))); }   /* light in the air, held back where many lamps add up */ o = vec4(max(s, 0.) * uWB, c.a); }`,
-      { attributes: EffectAttribute.DEPTH, uniforms: new Map([['uFogC', new THREE.Uniform(new THREE.Color())], ['uWB', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['uDens', new THREE.Uniform(0)], ['uInvP', new THREE.Uniform(new THREE.Matrix4())], ['uInvV', new THREE.Uniform(new THREE.Matrix4())], ['uBank', new THREE.Uniform(0)], ['uTop', new THREE.Uniform(48)], ['uTime', U.uTime], ['uCam', new THREE.Uniform(new THREE.Vector3())], ['uRain', new THREE.Uniform(0)], ['tAir', new THREE.Uniform(null)], ['uAir', new THREE.Uniform(0)]]) });
+        path *= mix(1., .5, smoothstep(4., 40., dot(base, vec3(.333)) / max(dot(uFogC, vec3(.333)), 1e-7)));   // a lamp carries about twice as far as an unlit thing
+        float f = 1. - exp(-path); vec3 s = mix(base, uFogC, clamp(f, 0., 1.)); if (!(s.r + s.g + s.b < 1e5)) s = uFogC; if (uAir > 0.) { vec3 a = texture2D(tAir, uv).rgb; s += a / (1. + .55 * uAir * max(a.r, max(a.g, a.b))); }   /* light in the air, held back where many lamps add up */ o = vec4(max(s, 0.) * uWB, c.a); }`,
+      { attributes: EffectAttribute.DEPTH, uniforms: new Map([['uFogC', new THREE.Uniform(new THREE.Color())], ['uWB', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['uDens', new THREE.Uniform(0)], ['uInvP', new THREE.Uniform(new THREE.Matrix4())], ['uInvV', new THREE.Uniform(new THREE.Matrix4())], ['uBank', new THREE.Uniform(0)], ['uTop', new THREE.Uniform(48)], ['uTime', U.uTime], ['uCam', new THREE.Uniform(new THREE.Vector3())], ['uRain', new THREE.Uniform(0)], ['tAir', new THREE.Uniform(null)], ['uAir', new THREE.Uniform(0)], ['uMix', new THREE.Uniform(1)], ['uShade', new THREE.Uniform(0)], ['sA', new THREE.Uniform(null)], ['sB', new THREE.Uniform(null)], ['tAO', new THREE.Uniform(null)], ['uSunL', new THREE.Uniform(new THREE.Vector3(0, 1, 0))]]) });
     this.cam = camera;
   }
   update() { this.uniforms.get('uInvP').value.copy(this.cam.projectionMatrixInverse); this.uniforms.get('uInvV').value.copy(this.cam.matrixWorld); this.uniforms.get('uCam').value.copy(this.cam.position); }
@@ -64,7 +66,7 @@ export class Environment {
     this.wx = { cloud: .2, wind: 8, fog: 0, bank: 0, snow: 0, rain: 0, kp: 0 }; this.target = { ...this.wx }; this.exposure = 10; this.flash = 0;
     for (const o of [this.skyMat, this.sun, this.sky]) o.worldToECEFMatrix.copy(this.toECEF);
     this.aerial.uniforms.get('worldToECEFMatrix').value.copy(this.toECEF);
-    this.clouds(); this.lights(); this.falling();
+    this.sky3 = new Clouds(renderer, !!window.__small); this.clouds(); this.lights(); this.falling();
   }
   async load() {
     let t = window.__small ? await bakedAir().catch(e => console.warn('sky file', e)) : null;
@@ -76,24 +78,23 @@ export class Environment {
     this.stars = new THREE.Points(new StarsGeometry(buf), this.starMat); this.stars.frustumCulled = false; this.stars.renderOrder = -9; this.scene.add(this.stars);
   }
   clouds() {
-    this.cu = { uTime: U.uTime, uCover: { value: .2 }, uSunL: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uTown: { value: 0 }, uAir: { value: 0 }, uWindV: { value: new THREE.Vector2(9, 3) } };
+    this.cu = { uTime: U.uTime, uCover: { value: .2 }, uSunL: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uTown: { value: 0 }, uAir: { value: 0 }, };  Object.assign(this.cu, { tA: this.sky3.out.tA, tB: this.sky3.out.tB, uMix: this.sky3.out.uMix });
     const m = new THREE.ShaderMaterial({ uniforms: this.cu, side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: true, toneMapped: false,
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * viewMatrix * vec4(position * 60000. + vec3(cameraPosition.x, 0., cameraPosition.z), 1.); gl_Position = p.xyww; gl_Position.z = p.w * .999999; }',
-      fragmentShader: `uniform float uTime,uCover,uTown,uAir; uniform vec3 uSunL,uSunC,uAmb; uniform vec2 uWindV; varying vec3 vD;
+      fragmentShader: `uniform float uTime,uCover,uTown,uAir,uMix; uniform vec3 uSunL,uSunC,uAmb; uniform sampler2D tA,tB; varying vec3 vD;
         float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
         const mat2 R = mat2(.8,.6,-.6,.8);
-        float fbm(vec2 p, int o){ float a = .5, s = 0.; for (int i = 0; i < 6; i++) { if (i >= o) break; s += a * n(p); p = R * p * 2.03 + 11.7; a *= .5; } return s; }
-        float dens(vec2 p, int o){ vec2 w = vec2(fbm(p * .7 + 3.1, 2), fbm(p * .7 + 9.7, 2)); float big = fbm(p + w * 1.1, o); return big; }
-        void main(){ vec3 d = normalize(vD); float up = max(d.y, 0.); float t = 1500. / (up + .035); vec2 p = (cameraPosition.xz + d.xz * t + uWindV * uTime) / 5200.;
-          int o = up > .12 ? 6 : 4; float b = dens(p, o); float th = mix(.74, .2, uCover); float a = smoothstep(th, th + mix(.16, .24, uCover), b);
-          vec2 sd = normalize(uSunL.xz + 1e-4) * .085; float b2 = dens(p + sd * (1. - .6 * uSunL.y), 4); float shade = clamp(.5 + (b - b2) * 3.4, 0., 1.);
-          float mu = dot(d, uSunL); float thick = smoothstep(th, th + .5, b); float silver = pow(max(mu, 0.), 10.) * (1. - thick) * 1.6 + pow(max(mu,0.), 60.) * (1.-thick) * 3.;
-          vec3 c = uAmb * mix(1.18, .62, thick) + uSunC * (shade * mix(.34, .06, uCover * uCover) * mix(1., .45, thick) + silver * .2);
+        float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * n(p); p = R * p * 2.07 + 11.7; a *= .52; } return s; }
+        void main(){ vec3 d = normalize(vD); float up = max(d.y, 0.); vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5, pow(asin(clamp(d.y, 0., 1.)) / 1.5707963, 1. / 1.8)); vec4 q = vec4(0.); for (int i = 0; i < 4; i++) { vec2 o = uv + (i == 0 ? vec2(.9, .35) : i == 1 ? vec2(-.35, .9) : i == 2 ? vec2(-.9, -.35) : vec2(.35, -.9)) / vec2(textureSize(tA, 0)); q += mix(textureLod(tA, o, 0.), textureLod(tB, o, 0.), uMix) * .25; }
+          float far = q.a * 1e5, a = (1. - q.b) * exp(-far / 62000.) * smoothstep(-.001, .012, d.y), mu = max(dot(d, uSunL), 0.);
+          vec3 c = (uSunC * q.r * q.r * 4. * .36 + (uAmb * 1.25 + uSunC * .045) * q.g) / max(1. - q.b, .02);
           c += vec3(1., .55, .25) * uTown * exp(-up * 9.) * .5;
-          float hz = smoothstep(-.004, .05, d.y); a *= hz * mix(.93, .985, uCover); a = max(a, smoothstep(.75, 1., uCover) * .97 * smoothstep(-.02, .01, d.y));
+          // wisps of ice high above them, combed out by the wind
+          vec2 p = d.xz * (8200. / (up + .09)) / 9000. + uTime * vec2(.0009, .0004); p = mat2(.94, .34, -.34, .94) * p; float bend = n(p * .6) * 1.6, wis = fbm(vec2(p.x * .55 + bend, p.y * 2.6 + bend * .7)), patch_ = smoothstep(.42, .75, n(p * .33 + 4.));
+          float ice = smoothstep(.42, .95, wis) * patch_ * .24 * smoothstep(.02, .2, d.y) * smoothstep(.02, .2, uCover) * smoothstep(.95, .7, uCover); vec3 ic = uSunC * (.24 + .5 * pow(mu, 12.)) + uAmb * .7;
           vec3 air = vec3(.32,.46,.85) * uAir * (1. + 1.4 * exp(-up * 6.)) + vec3(1., .6, .3) * uTown * exp(-up * 14.) * .35;
-          gl_FragColor = vec4(c * a + air * (1. - a), a); }`, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+          float all = a + ice * (1. - a); gl_FragColor = vec4(c * a + ic * ice * (1. - a) + air * (1. - all), all); }`, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m); this.dome.frustumCulled = false; this.dome.renderOrder = -8; this.scene.add(this.dome);
   }
   // Northern lights: curtains that hang 100 to 250 km up, north of here, over a curved Earth. The stronger the storm (Kp), the higher they stand in our sky
@@ -156,11 +157,12 @@ export class Environment {
     // Shadows cover what the camera is looking at, snapped so their edges don't crawl
     const s = clamp(radius * .9, 160, 2600), sc = this.sun.shadow.camera; if (Math.abs(sc.right - s) > s * .06) { sc.left = sc.bottom = -s; sc.right = sc.top = s; sc.updateProjectionMatrix(); this.sun.shadow.normalBias = s / 900; }
     const tx = s * 2 / 4096 * 8; this.sun.target.position.set(Math.round(focus.x / tx) * tx, 0, Math.round(focus.z / tx) * tx); this.sun.target.updateMatrixWorld();
-    this.sun.update(); this.sky.update(); { const k = (smooth(1, 14, el) * .9 + .1) * (1 - .42 * smooth(.45, 1, cloud)); this.fog.uniforms.get('uWB').value.set(lerp(1, .88, k), 1, lerp(1, 1.13, k)); }   // a camera's white balance takes the yellow off daylight, less so at sunset
+    this.sun.update(); this.sky.update(); { const k = .42 * smooth(2, 14, el); for (const c of this.sky.sh.coefficients) { const m = (c.x + c.y + c.z) / 3; c.x += (m - c.x) * k; c.y += (m - c.y) * k; c.z += (m - c.z) * k; } }   /* light from a blue sky looks white to an eye that is used to it */
+    { const k = (smooth(1, 14, el) * .9 + .1) * (1 - .42 * smooth(.45, 1, cloud)); this.fog.uniforms.get('uWB').value.set(lerp(1, .88, k), 1, lerp(1, 1.13, k)); }   // a camera's white balance takes the yellow off daylight, less so at sunset
     this.sunUp = el > -1.2; this.sun.intensity = this.sunUp ? block : 0;   // both lights always stay on, if only at nothing: switching one off or on has every shader built anew, a long freeze
     const irr = this.sky.sh.coefficients[0], skyE = new THREE.Color(irr.x, irr.y, irr.z).multiplyScalar(.886227), sunE = this.sun.color.clone().multiplyScalar(this.sunUp ? Math.max(0, this.sunLocal.y) : 0);
     const grey = (skyE.r + skyE.g + skyE.b) / 3 + (sunE.r + sunE.g + sunE.b) / 3 * .55, overcast = smooth(.45, 1, cloud);
-    this.sky.intensity = lerp(1, .35, overcast); this.cloudFill.intensity = overcast * grey * .62; this.cloudFill.color.setRGB(.93, .97, 1.05);
+    this.sky.intensity = lerp(1.7, .35, overcast); this.cloudFill.intensity = overcast * grey * .62; this.cloudFill.color.setRGB(.93, .97, 1.05);
     const illum = (1 - this.sunLocal.dot(this.moonLocal)) / 2; this.moonUp = smooth(0, .15, this.moonLocal.y) * illum;
     this.moon.position.copy(this.moonLocal).multiplyScalar(3000).add(this.sun.target.position); this.moon.target.position.copy(this.sun.target.position); this.moon.target.updateMatrixWorld(); this.moon.intensity = night * this.moonUp * block * .55 * E;
     this.fill.intensity = night * lerp(.10, .2, this.moonUp) * E;
@@ -172,11 +174,12 @@ export class Environment {
     this.cu.uSunL.value.copy(this.sunLocal); this.cu.uCover.value = cloud; this.cu.uTown.value = night * .05 * E; this.cu.uAir.value = night * (.002 + .012 * this.moonUp) * E * (1 - overcast);
     // Fog: a trace of haze always, more with the weather
     const wf = Math.min(1, this.wx.fog + this.wx.bank * 200); this.fog.uniforms.get('uBank').value = this.wx.bank > 2e-5 ? this.wx.bank : 0;
-    const hazy = 1 / 420000 + this.wx.fog * this.wx.fog / 420 + this.wx.snow / 3800 + this.wx.rain / 9000; this.fog.uniforms.get('uDens').value = hazy;
+    const hazy = 1 / 62000 + this.wx.fog * this.wx.fog / 420 + this.wx.snow / 3800 + this.wx.rain / 9000; this.fog.uniforms.get('uDens').value = hazy;
     const fc = this.fog.uniforms.get('uFogC').value.copy(skyE).multiplyScalar(.31).lerp(new THREE.Color(1, 1.02, 1.05).multiplyScalar(grey * .31), clamp(overcast + wf)); const nk = night * E * (1 + 3 * overcast + 2 * this.wx.snow + 7 * wf); { const b = clamp(this.wx.bank * 250); fc.r += lerp(.0035, .0038, b) * nk; fc.g += lerp(.0045, .0042, b) * nk; fc.b += lerp(.008, .0045, b) * nk; }   // lamps under a fog bank make it grey, not blue this.fogColor = fc;
     { const k = (skyE.r + skyE.g + skyE.b) / 3 * .2 + (sunE.r + sunE.g + sunE.b) / 3 * block * .055, s = 1 + 1.5 * U.uSnow.value; U.uBounce.value.setRGB(k * s, k * s * 1.01, k * s * .97); }
     U.uNight.value = night; const on = smooth(3.5, -2.5, el); U.uLamp.value = Math.max(on, smooth(.35, .8, wf + this.wx.snow * .8)) * 34 * E; U.uSunDir.value.copy(this.sunLocal);
     this.fu.uSnowK.value = this.wx.snow; this.fu.uRainK.value = this.wx.rain; this.fall.visible = this.wx.snow > .02 || !this.drawn; this.rain.visible = this.wx.rain > .02 || !this.drawn; this.fu.uOff.value.addScaledVector(this.fu.uW.value, dt); this.fog.uniforms.get('uRain').value = this.wx.rain; U.uWet.value += (smooth(.05, .35, this.wx.rain) - U.uWet.value) * (1 - Math.exp(-dt * (this.wx.rain > .05 ? .5 : .06))); this.fu.uC.value.copy(fc).multiplyScalar(1.7).addScalar(.09 * night * E);
+    { const f = this.fog.uniforms, o = this.sky3.out; f.get('sA').value = o.sA.value; f.get('sB').value = o.sB.value; f.get('uMix').value = o.uMix.value; f.get('uSunL').value.copy(this.sunLocal); f.get('uShade').value = .8 * smooth(4, 14, el) * (1 - smooth(.55, .85, cloud)); }
     // Light totals the water needs
     this.sunE = sunE.multiplyScalar(block); this.skyE = skyE.lerp(new THREE.Color(1, 1, 1.03).multiplyScalar(grey * .95), overcast); this.block = block; const ml = this.moon.intensity * Math.max(0, this.moonLocal.y) + this.fill.intensity * 2; this.skyE.r += ml * .6; this.skyE.g += ml * .8; this.skyE.b += ml;
   }

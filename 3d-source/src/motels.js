@@ -4,17 +4,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AIR, U, bounce, canvasTex, lights, rng } from './util.js';
 import { finish, wet } from './surface.js';
-import { tiled } from './tiles.js';
+import { grounded, tiled } from './tiles.js';
 import { parked } from './cars.js';
 import { Kit, kitMaterial, PAINT, PBRICK, SIDING, WBRICK, ROOF, GLASS, PANEL, DOOR, AC, TURF, LAMP, BOARD, LEAF, BLOOM, IRON, STONE, FLAG, WOOD, VENDING } from './kit.js';
 
 const PI = Math.PI, lerp = (a, b, t) => a + (b - a) * t, WHITE = 0xd9d8d3;
 // A wall seen from outside: starts at o, runs along d; s along it, y up, e out of it
-const face = (x, n, dx, dn, L) => ({ L, t: Math.atan2(dn, dx), at: (s, y, e = 0) => [x + dx * s + dn * e, y, n + dn * s - dx * e] });
+export const face = (x, n, dx, dn, L) => ({ L, t: Math.atan2(dn, dx), at: (s, y, e = 0) => [x + dx * s + dn * e, y, n + dn * s - dx * e] });
 const RIV = { wall: 0x9ba69f, wood: 0xa3ada7, door: 0x7d1620, roof: 0x4b505b, trim: WHITE }, INN = { wall: 0xbcb0a2, door: 0x5b82cc, roof: 0x716a6b, trim: 0x9cc0d1, pale: 0xcbd6da };
 
 // What both motels share
-function maker(K, K2, small, R) {
+export function maker(K, K2, small, R) {
   const wall = (F, s0, s1, y0, y1, k, c) => K.quad([F.at(s0, y0), F.at(s1, y0), F.at(s1, y1), F.at(s0, y1)], k, c), plate = (F, s0, s1, y0, y1, e, k, c, o) => K.quad([F.at(s0, y0, e), F.at(s1, y0, e), F.at(s1, y1, e), F.at(s0, y1, e)], k, c, o);
   const block = (kit, F, s, y, e, w, h, d, k, c, skip, o) => { const p = F.at(s, y, e); kit.box(p, [w, h, d], F.t, k, c, skip, o); };
   const trim = (F, s0, s1, y0, y1, c, sill = true, t = .07) => { const m = (s0 + s1) / 2; block(K, F, m, y1 + t / 2, .03, s1 - s0 + 2 * t, t, .08, PAINT, c, 'k'); if (sill) block(K, F, m, y0 - t / 2, .05, s1 - s0 + 2 * t + .06, t, .12, PAINT, c, 'k'); for (const s of [s0 - t / 2, s1 + t / 2]) block(K, F, s, (y0 + y1) / 2, .03, t, y1 - y0, .08, PAINT, c, 'ktb'); };
@@ -56,10 +56,11 @@ function plan(x0, n0, w, h, lay, draw, plates, lamps) {
   for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const x = x0 + Math.min(w, i * st), n = n0 + Math.min(h, j * st); v(x, lay(x, n) + .17, n); } for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = j * (W + 1) + i, b = a + 1, c = a + W + 1; idx.push(a, b, c, b, c + 1, c); }
   const make = (pos, uv, idx, low) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx); g.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ map: tx, roughness: .95, transparent: low, depthWrite: !low, polygonOffset: low, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }); const Ls = Array.from({ length: 6 }, (_, i) => new THREE.Vector4(...(lamps[i] || [0, -999, 0, 0])));
-    m.onBeforeCompile = sh => { tiled(sh); Object.assign(sh.uniforms, { uSnow: U.uSnow, uLamp: U.uLamp, uGreen: U.uGreen, uLs: { value: Ls } }); sh.vertexShader = 'varying vec3 vAt;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAt = position;');
+    m.onBeforeCompile = sh => { tiled(sh); grounded(sh); Object.assign(sh.uniforms, { uSnow: U.uSnow, uLamp: U.uLamp, uGreen: U.uGreen, uLs: { value: Ls } }); sh.vertexShader = 'varying vec3 vAt;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAt = position;');
       sh.fragmentShader = 'uniform float uSnow, uLamp, uGreen; uniform vec4 uLs[6]; varying vec3 vAt; vec3 gN = vec3(0.); float gPx = 0.;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         { vec3 c = diffuseColor.rgb; vec2 p = vec2(vAt.x, -vAt.z), dx = dFdx(p), dy = dFdy(p); gPx = max(length(dx), length(dy)); float l = dot(c, vec3(.3, .6, .1)), gr = smoothstep(.0, .06, c.g - max(c.r, c.b)), co = smoothstep(.24, .4, l) * (1. - gr), far = 1. - smoothstep(.05, .9, gPx); vec2 q = p * .31;
           vec3 a = tileC(3., q, dx * .31, dy * .31), b = tileC(4., q * 1.3, dx * .4, dy * .4), e = tileC(5., p * .55, dx * .55, dy * .55) * mix(1., tileC(5., p * .047 + .3, dx * .047, dy * .047).g, .8); gN = mix(mix(tileN(3., q, dx * .31, dy * .31), tileN(4., q * 1.3, dx * .4, dy * .4), co), tileN(5., p * .55, dx * .55, dy * .55), gr);
+          { vec3 gc, gn, gd, gm; gLay(3., p, dx, dy, .5, gc, gn); gLay(9., p, dx, dy, .4, gd, gm); gc = mix(gc, mix(vec3(1.), gd, .8), co); gn = mix(gn, gm, co); if (gr > .01) { gLay(0., p, dx, dy, .47, gd, gm); gc = mix(gc, gd, gr); gn = mix(gn, gm, gr); } a = mix(a, gc, uGon); b = mix(b, gc, uGon); e = mix(e, gc, uGon); gN = mix(gN, vec3(gn.x, gn.y, 1.), uGon); }
           vec3 big = tileC(3., p * .037, dx * .037, dy * .037); c *= mix(mix(a * mix(vec3(1.), big, .8), b * mix(vec3(1.), big, .35), co), e, gr); if (gr > .01) c = mix(c, c * mix(vec3(1.25, .95, .7), vec3(1.), uGreen), gr * .6);
           diffuseColor.rgb = mix(c, vec3(.87, .89, .92), uSnow * mix(.72, .97, gr) * (.85 + .2 * big.g)); }`)
         .replace('#include <normal_fragment_maps>', '{ float near = 1. - smoothstep(.01, .08, gPx); normal = normalize(normal + (viewMatrix * vec4(gN.x, 0., -gN.y, 0.)).xyz * near * .8 * (1. - uSnow)); }\n#include <normal_fragment_maps>')
@@ -70,7 +71,7 @@ function plan(x0, n0, w, h, lay, draw, plates, lamps) {
   return G;
 }
 
-function signs(list, tx, glow) { const g = mergeGeometries(list.map(([x, y, n, w, h, turn, u0, v0, u1, v1]) => { const p = new THREE.PlaneGeometry(w, h), a = p.attributes.uv; for (let i = 0; i < 4; i++) a.setXY(i, lerp(u0, u1, a.getX(i)), lerp(v0, v1, a.getY(i))); return p.rotateY(turn).translate(x, y, -n); })), m = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: 0, roughness: .5 }), o = new THREE.Mesh(g, m); /* daylight comes through the plastic too */ o.onBeforeRender = () => { m.emissiveIntensity = Math.min(1, U.uLamp.value) * glow + U.uBounce.value.g * 2.4; }; o.receiveShadow = true; return o; }
+export function signs(list, tx, glow) { const g = mergeGeometries(list.map(([x, y, n, w, h, turn, u0, v0, u1, v1]) => { const p = new THREE.PlaneGeometry(w, h), a = p.attributes.uv; for (let i = 0; i < 4; i++) a.setXY(i, lerp(u0, u1, a.getX(i)), lerp(v0, v1, a.getY(i))); return p.rotateY(turn).translate(x, y, -n); })), m = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: 0, roughness: .5 }), o = new THREE.Mesh(g, m); /* daylight comes through the plastic too */ o.onBeforeRender = () => { m.emissiveIntensity = Math.min(1, U.uLamp.value) * glow + U.uBounce.value.g * 2.4; }; o.receiveShadow = true; return o; }
 
 function riviera(G, K, K2, small, lay, L, cars) {
   const R = rng(41), m = maker(K, K2, small, R), { wall, plate, block, win, door, sconce, bars, iron, slab, walk, stair, chair, bush, globe } = m, c = RIV, Y = 3.8, D = 6.42, E = 8.78, YC = 3.56;

@@ -81,6 +81,12 @@ export function canvasTex(w, h, draw, srgb = true) { const c = document.createEl
 // Daylight thrown back up by the water and haze: without it the shaded side of the steel goes black, which no camera on the shore sees
 let bounced = 0;
 // Snow lying on whatever faces up, and a little blown on to the sides. top and side: how white, 0 to 1
+// Light of the street lamps on Central Avenue at a place p with a face N, and of the shop windows on the sidewalk before them
+export const TOWNLIGHT = `
+float lampRow(vec3 p, vec3 N, float x0, float x1, float z){ float x = clamp(x0 + floor((p.x - x0) / 22. + .5) * 22., x0, x1), e = 0.; float y = mix(5., 2.7, clamp((p.x + 143.) / 330., 0., 1.)) + 3.9; vec3 d = vec3(x, max(y, p.y * .5 + y * .5), z) - p; float r = dot(d, d); e = (dot(N, d) * inversesqrt(r) * .8 + .2) / (3. + r); return max(e, 0.) * (1. - smoothstep(250., 620., r)); }
+float townLamp(vec3 p, vec3 N){ if (p.x < -175. || p.x > 215. || p.z < 3715. || p.z > 3805.) return 0.; float s = lampRow(p, N, -138.5, -6.5, 3739.55) + lampRow(p, N, 33.5, 165.5, 3740.1) + lampRow(p, N, -121., -11., 3779.55) + lampRow(p, N, 31.5, 141.5, 3779.85);
+  float north = p.x < 10. ? 3736. : 3738.6, a = step(.5, N.y) * step(-142., p.x) * step(p.x, 181.) * (1. - step(8., p.x) * step(p.x, 30.)); return s * 11. + a * .22 * (exp(-max(p.z - north, 0.) * .45) * step(north - .5, p.z) + exp(-max(3783. - p.z, 0.) * .45) * step(p.z, 3783.5) * step(-75., p.x) * step(p.x, 160.)); }
+`;
 export function snowy(mat, top = .9, side = .12) {
   const was = mat.onBeforeCompile, id = 'snowy' + bounced++, key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => id;
   mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uSnow = U.uSnow; if (!/uniform float [\w,]*uSnow/.test(sh.fragmentShader)) sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader; sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

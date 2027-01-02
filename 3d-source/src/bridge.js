@@ -5,6 +5,9 @@ import { traffic } from './cars.js';
 import { buildShore, road as wholeRoad } from './shore.js';
 import { AIR, AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lights, lerp, rng, thin } from './util.js';
 import { finish, skyUniforms, wet } from './surface.js';
+import { FLOOR, TAR, surfaced } from './tiles.js';
+
+import { FROM, overpass } from './overpass.js';
 
 export const TOWER = 579.12, BENT = 1127.76, ANCHOR = 1262;           // metres from midspan (3,800 ft main span, 1,800 ft side spans)
 export const TOWER_H = 168, DECK_MID = 60.7, SOUTH = -3187, NORTH = 2399;  // 552 ft towers, roadway 199 ft up at midspan, ends from OpenStreetMap
@@ -12,7 +15,7 @@ const CABLE_X = 10.4, PANEL = 11.9;                                   // cables 
 export const deckY = u => { const a = Math.abs(u);
   if (a <= TOWER) return DECK_MID - 5.2 * (a / TOWER) ** 2;
   if (a <= 1290) return lerp(55.5, 43, (a - TOWER) / (1290 - TOWER));
-  return u < 0 ? lerp(43, 9, (a - 1290) / (-SOUTH - 1290)) : lerp(43, 11, (a - 1290) / (NORTH - 1290)); };
+  return u < 0 ? lerp(43, 10.4, (a - 1290) / (-SOUTH - 1290)) : lerp(43, 11, (a - 1290) / (NORTH - 1290)); };
 export const cableY = u => { const a = Math.abs(u), top = TOWER_H - .6, low = DECK_MID + 2.6;
   if (a <= TOWER) return low + (top - low) * (a / TOWER) ** 2;
   if (a <= BENT) { const t = (a - TOWER) / (BENT - TOWER); return lerp(top, deckY(BENT) + .6, t) - 4 * 24 * t * (1 - t); }
@@ -20,8 +23,8 @@ export const cableY = u => { const a = Math.abs(u), top = TOWER_H - .6, low = DE
 const drift = u => u < -1290 ? -10 * (-u - 1290) / (-SOUTH - 1290) : u > 1290 ? -19 * (u - 1290) / (NORTH - 1290) : 0;  // the approaches bend a few metres west
 export const onDeck = (u, x = 0, dy = 0) => new THREE.Vector3(x + drift(u), deckY(u) + dy, -u);
 const half = u => Math.abs(u) < ANCHOR ? 9.6 : 7.6;
-const S_PIERS = [-1395, -1485, -1580, -1680, -1850, -2020, -2120, -2215, -2310, -2405, -2500, -2595, -2690, -2785, -2880, -2975, -3070, -3150];
-const N_PIERS = [1395, 1485, 1580, 1680, 1780, 1880, 1980, 2080, 2180, 2280, 2375];
+export const S_PIERS = [-1395, -1485, -1580, -1680, -1850, -2020, -2120, -2215, -2310, -2405, -2500, -2595, -2690, -2785, -2880, -2975];
+export const N_PIERS = [1395, 1485, 1580, 1680, 1780, 1880, 1980, 2080, 2180, 2280, 2375];
 const depth = u => { const a = Math.abs(u); if (a < ANCHOR) return 11.6; let d = clamp((deckY(u) - 3) * .34, 3, 10.5); for (const p of [-1680, -1850, -2020]) d += 5.5 * Math.exp(-(((u - p) / 20) ** 2)); return d; };
 
 export const WAY = wholeRoad(SOUTH, NORTH, onDeck);   // the same road, with Interstate 75 at both ends
@@ -49,7 +52,7 @@ export function buildBridge(small) {
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .56) * f * side * uLamp * .16;`);
   };
 
-  finish(snowy(bounce(ivory), .95, .1), 'tower', { coat: '.4' }); finish(snowy(bounce(concrete), .95, .06), 'stone', { coat: '0.' });
+  finish(snowy(bounce(ivory), .95, .1), 'tower', { coat: '.4' }); finish(snowy(bounce(concrete), .95, .06), 'stone', { coat: '0.' }); surfaced(concrete, FLOOR, '.3', .8, { bump: .6, old: .9 });
 
   // ── Deck, trusses, hangers ──
   const steel = new Beams(), laterals = new Beams(), hangers = new Beams(), poles = new Beams();
@@ -58,7 +61,7 @@ export function buildBridge(small) {
   const inBlock = u => Math.abs(u) > ANCHOR - 2 && Math.abs(u) < ANCHOR + 14;
   panels.forEach(([a, b], i) => {
     const wa = half(a), wb = half(b) === wa ? half(b) : wa, ta = deckY(a) - 1.5, tb = deckY(b) - 1.5, ba = ta - depth(a), bb = tb - depth(b), m = (a + b) / 2, tm = deckY(m) - 1.5, bm = tm - depth(m);
-    if (inBlock(a) && inBlock(b)) return;
+    if (inBlock(a) && inBlock(b) || b < FROM + 1) return;
     for (const s of [-1, 1]) {
       steel.add(V(a, s * wa, ta), V(b, s * wb, tb), 1.0, 1.1).add(V(a, s * wa, ba), V(b, s * wb, bb), 1.0, 1.1);
       steel.add(V(a, s * wa, ta), V(a, s * wa, ba), .62);
@@ -75,14 +78,15 @@ export function buildBridge(small) {
   g.add(hangers.build(thin(bounce(new THREE.MeshStandardMaterial({ color: 0x3f8468, roughness: .6 })), .11), { cast: false }));
 
   // Roadway: one ribbon with a kerb profile, lane paint, and pools of lamp light after dark
-  const prof = w => [[-w, -1.5], [-w, 1.0], [-w + .35, 1.0], [-w + .35, .1], [w - .35, .1], [w - .35, 1.0], [w, 1.0], [w, -1.5]], pos = [], uv = [], idx = [], N = 420;
-  for (let i = 0; i <= N; i++) { const u = lerp(SOUTH - 1, NORTH + 1, i / N), p = prof(half(u) + .5); p.forEach(([x, y]) => { pos.push(x + drift(u), deckY(u) + y, -u); uv.push(x, u); }); if (i < N) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); const flat = rg.toNonIndexed(); flat.computeVertexNormals();
-  const road = new THREE.MeshStandardMaterial({ color: 0x3c4043, roughness: .9, side: THREE.DoubleSide });
+  const rise = []; const prof = w => [[-w, -1.5], [-w, 1.0], [-w + .35, 1.0], [-w + .35, .1], [w - .35, .1], [w - .35, 1.0], [w, 1.0], [w, -1.5]], pos = [], uv = [], idx = [], N = 420;
+  for (let i = 0; i <= N; i++) { const u = lerp(SOUTH - 1, NORTH + 1, i / N), p = prof(half(u) + .5); p.forEach(([x, y]) => { pos.push(x + drift(u), deckY(u) + y, -u); uv.push(x, u); rise.push(y); }); if (i < N) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setAttribute('rise', new THREE.Float32BufferAttribute(rise, 1)); rg.setIndex(idx); const flat = rg.toNonIndexed(); flat.computeVertexNormals();
+  const road = new THREE.MeshStandardMaterial({ color: 0x555653, roughness: .9, side: THREE.DoubleSide });
   road.onBeforeCompile = sh => { sh.uniforms.uLamp = U.uLamp; sh.uniforms.uSnow = U.uSnow; skyUniforms(sh);
-    sh.vertexShader = 'varying vec2 vR; varying float vUp; varying vec3 vLo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = uv; vUp = normal.y; vLo = position;');
-    sh.fragmentShader = 'uniform float uLamp,uSnow; varying vec2 vR; varying float vUp; varying vec3 vLo; float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(41.3,289.1)), dot(i + vec2(1,0), vec2(41.3,289.1)), dot(i + vec2(0,1), vec2(41.3,289.1)), dot(i + vec2(1), vec2(41.3,289.1)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+    sh.vertexShader = 'attribute float rise; varying float vRi; varying vec2 vR; varying float vUp; varying vec3 vLo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = uv; vUp = normal.y; vLo = position; vRi = rise;');
+    sh.fragmentShader = 'uniform float uLamp,uSnow; varying float vRi; varying vec2 vR; varying float vUp; varying vec3 vLo; float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(41.3,289.1)), dot(i + vec2(1,0), vec2(41.3,289.1)), dot(i + vec2(0,1), vec2(41.3,289.1)), dot(i + vec2(1), vec2(41.3,289.1)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `
       float ax = abs(vR.x), on = step(.9, abs(vUp)); float aa = fwidth(vR.x) + .02;
+      if (on < .5 && vRi > .34 && vRi < .88) { float pv = fwidth(vR.y), po = abs(fract(vR.y / 2.98) - .5) * 2.98, ba = abs(fract(vR.y / .149) - .5) * .149; if (pv < .5 && po > .07 && abs(vRi - .6) > .04 && (pv > .05 || ba > .02)) discard; }   /* close by, the railing is open: rails, posts and bars */
       float px = max(fwidth(vR.x), fwidth(vR.y) * .5), fine = 1. - smoothstep(.01, .07, px), mid = 1. - smoothstep(.05, .5, px); vec4 dt = texture2D(uDet, vR / 1.9), db = texture2D(uDet, vec2(vR.x / 9., vR.y / 41.));
       float grate = on * step(abs(vR.y), ${ANCHOR.toFixed(1)}) * smoothstep(.62, .68, ax) * smoothstep(3.72, 3.66, ax);   /* between the anchor blocks the two inner lanes are open steel grating */
       float cell = 1. - smoothstep(.016, .048, max(fwidth(vR.x), fwidth(vR.y))); vec2 gc = abs(fract(vR / vec2(.13, .1)) - .5); float bars = max(smoothstep(.3, .42, gc.x), smoothstep(.34, .46, gc.y));
@@ -97,7 +101,7 @@ export function buildBridge(small) {
       if (film > .01 && uLamp > 0. && vUp > .9) { vec3 eye = vec3(cameraPosition.x * ${Math.cos(AXIS).toFixed(6)} + cameraPosition.z * ${Math.sin(AXIS).toFixed(6)}, cameraPosition.y, cameraPosition.z * ${Math.cos(AXIS).toFixed(6)} - cameraPosition.x * ${Math.sin(AXIS).toFixed(6)}) - vLo; float D = length(eye), go = sign(eye.z), u0 = (floor(vR.y / ${LAMP_STEP.toFixed(1)}) + .5) * ${LAMP_STEP.toFixed(1)}; vec3 V = eye / D, sum = vec3(0.); vec2 jit = (texture2D(uDet, vR / vec2(.9, 2.7)).ra - .5) * .05 * (1. - pud) * (1. - smoothstep(30., 200., D));
         for (int i = -1; i < 4; i++) for (int s = -1; s < 2; s += 2) { vec3 L = vec3(float(s) * ${(half(0) - 2.6).toFixed(2)} - vR.x, 9.9, vR.y - u0 - go * float(i) * ${LAMP_STEP.toFixed(1)}); float l = length(L), on2 = smoothstep(128., 92., -go * L.z) * smoothstep(-26., -8., -go * L.z + 20.); vec3 H = normalize(L / l + V); vec2 q = H.xz / max(H.y, .05) + jit; sum += vec3(1., .93, .8) * on2 * exp(-q.x * q.x * 420. - q.y * q.y * mix(26., 60., pud)) / (1. + l * l / 900.); }
         float g1 = 1. - clamp(V.y, 0., 1.); reflectedLight.indirectSpecular += sum * film * (.03 + .97 * g1 * g1 * g1 * g1 * g1) * uLamp * .2; }   /* the lamps, drawn out long in the wet */`); };
-  wet(bounce(road), 1, .1); const rm = new THREE.Mesh(flat, road); rm.castShadow = rm.receiveShadow = true; g.add(rm);
+  surfaced(wet(bounce(road), 1, .1), TAR, '.5', .75, { bump: .5, old: .4 }); const rm = new THREE.Mesh(flat, road); rm.castShadow = rm.receiveShadow = true; g.add(rm);
 
   // ── Main cables ──
   class Cable extends THREE.Curve { constructor(s) { super(); this.s = s; } getPoint(t, o = new THREE.Vector3()) { const u = lerp(-ANCHOR, ANCHOR, t); return o.set(this.s * CABLE_X, cableY(u), -u); } }
@@ -146,7 +150,7 @@ export function buildBridge(small) {
   AIR.push(L.map((l, i) => ({ ...l, turn: i * .37 % 1, p: new THREE.Vector3(...(l.p.isVector3 ? [l.p.x, l.p.y, l.p.z] : l.p)).applyAxisAngle(new THREE.Vector3(0, 1, 0), -AXIS).toArray() })));
 
   // ── Traffic: for looks only, not live data (cars.js) ──
-  const cars = traffic({ from: WAY.from, to: WAY.to, onDeck: WAY.on, plaza: WAY.plaza }); g.add(buildShore(small), cars); g.userData.update = cars.userData.update; g.userData.cars = cars.userData.cars;
+  const cars = traffic({ from: WAY.from, to: WAY.to, onDeck: WAY.on, plaza: WAY.plaza }); g.add(buildShore(small), overpass(WAY.on, half, SOUTH, green, concrete), cars); g.userData.update = cars.userData.update; g.userData.cars = cars.userData.cars;   /* explore.js takes the bridge apart by the order of g.children: steel, laterals, hangers, road, cables, towers, piers, poles, lamps, shore, cars */
   return g;
 }
 const LAMP_STEP = 52;

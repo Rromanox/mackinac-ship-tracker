@@ -4,11 +4,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AXIS, Beams, U, bounce, snowy, canvasTex, clamp, lerp, lights, rng, smooth, thin } from './util.js';
 import { finish, wet } from './surface.js';
+import { FLOOR, surfaced } from './tiles.js';
+import { WALL, under } from './overpass.js';
 
 // [metres east, metres north of the middle of the bridge, height of the road, half its width]
-const S_LINE = [[-342, -3168.6, 9, 8.1], [-346, -3212, 8.7, 9], [-354, -3290, 7.8, 9.5], [-361, -3368, 7.5, 9.5], [-369, -3446, 7.9, 9.5], [-376, -3520, 9, 10], [-385, -3594, 10.8, 10], [-396, -3690, 14.2, 10], [-400, -3727, 15, 10], [-405, -3782, 15, 10], [-412, -3864, 13.2, 10], [-421, -3939, 13.2, 10], [-432, -4054, 14.3, 10], [-440, -4118, 12.2, 10], [-457, -4300, 9.6, 10], [-474, -4470, 7.4, 10], [-502, -4755, 9, 10]];
+const S_LINE = [[-342, -3168.6, 10.4, 8.1], [-346, -3212, 10.1, 9], [-354, -3290, 8.4, 9.5], [-361, -3368, 7.5, 9.5], [-369, -3446, 7.9, 9.5], [-376, -3520, 9, 10], [-385, -3594, 10.8, 10], [-396, -3690, 14.2, 10], [-400, -3727, 15, 10], [-405, -3782, 15, 10], [-412, -3864, 13.2, 10], [-421, -3939, 13.2, 10], [-432, -4054, 14.3, 10], [-440, -4118, 12.2, 10], [-457, -4300, 9.6, 10], [-474, -4470, 7.4, 10], [-502, -4755, 9, 10]];
 const N_LINE = [[231, 2387.9, 11, 8.1], [243, 2480, 10.2, 9], [256, 2590, 8.9, 9.2], [269, 2694, 7.8, 9.2], [304, 3030, 6.9, 9.2], [337.5, 3357, 6.9, 9.2], [340.5, 3384, 6.8, 9.2], [347, 3450, 6.1, 9.6], [348.5, 3520, 5.4, 13], [343, 3565, 5.2, 20], [338.5, 3600, 5.1, 27], [335.5, 3640, 5.3, 30], [334, 3660, 5.5, 30.5], [331, 3682, 5.8, 29.5], [325, 3715, 6.7, 26], [318, 3755, 7.8, 23], [313, 3790, 8.8, 21], [307, 3830, 10.2, 20], [301, 3880, 12.2, 20], [293, 3940, 14.2, 20], [279, 4020, 16.4, 19], [261, 4120, 18.8, 18], [244, 4190, 20.8, 17], [232, 4245, 22.8, 16]];
-const GAPS = [[3359, 3382], [-3211, -3188], [-3780, -3728], [-3937, -3867]];   // short bridges: nothing under the road there
+const GAPS = [[3359, 3382], [-3214, -3100], [-3780, -3728], [-3937, -3867]];   // short bridges: nothing under the road there
 export const ROCK = [2372, 3432];   // the causeway, metres north
 const cs = Math.cos(AXIS), sn = Math.sin(AXIS), STEP = 5;
 function walk(line, u0, dir) {   // a smooth line through the points, cut into even steps, in the bridge's own frame
@@ -31,7 +33,7 @@ export function level(a, b, step) {
   const { s, n } = P ?? paths(-3187, 2399), cell = b.cell, pad = cell * step * 1.1 + 2;
   const best = new Map(); for (const q of [...s.out, ...n.out]) { const R = q.w + pad + 34, c0 = Math.floor((q.x - R - b.x0) / cell), c1 = Math.ceil((q.x + R - b.x0) / cell), r0 = Math.floor((b.n1 - q.n - R) / cell), r1 = Math.ceil((b.n1 - q.n + R) / cell);
     for (let r = Math.max(0, r0); r <= Math.min(b.h - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(b.w - 1, c1); c++) { const x = b.x0 + (c + .5) * cell, m = b.n1 - (r + .5) * cell, d = Math.hypot(x - q.x, m - q.n), k = r * b.w + c, o = best.get(k); if (!o || d < o.d) best.set(k, { d, q, m }); } }
-  for (const [k, { d, q, m }] of best) { const h = a[k] / 50; if (q.gap && q.n < 0) continue;
+  for (const [k, { d, q, m }] of best) { const h = a[k] / 50; if (q.n < 0 && m > WALL - 26) { const x = b.x0 + (k % b.w + .5) * cell, e = Math.abs(x + 342 - (m + 3168.6) * .1), f = (1 - smooth(26, 46, e)) * smooth(-3075, -3125, m); if (f > 0) a[k] = Math.round(lerp(Math.min(h, under(m) + 1), under(m), f) * 50); continue; } if (q.gap && q.n < 0) continue;
     if (m > 2300 && m < ROCK[1] - 12) { if (h > -2.4) a[k] = -2.4 * 50 - Math.min(d, 60); continue; }
     const f = 1 - smooth(q.w + pad, q.w + pad + 32, d); if (f > 0 && !(h < 0 && d > q.w + 14)) a[k] = Math.round(lerp(h, q.p.y - .6, f) * 50); }
 }
@@ -58,7 +60,7 @@ export function buildShore(small) {
       diffuseColor.rgb = mix(vec3(.23,.22,.2), diffuseColor.rgb, up); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9,.91,.92), uSnow * up * max(.8 * smoothstep(vA.x - 3., vA.x, ax), .5 * smoothstep(.35, .7, .6 * abs(fract(vR.x / 1.75) - .5) * 2. + .4 * rh(floor(vR * vec2(1.3, .12))))));`)
       .replace('#include <emissivemap_fragment>', `float lz = (fract(vR.y / 52.) - .5) * 52.; float pool = exp(-lz * lz / 210.); float roof = exp(-vA.y * vA.y / 130.);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .8) * (.08 + .4 * pool + 1.1 * roof + .35 * wide) * uLamp * .032 * mix(.12, 1., up);`); };
-  wet(bounce(slab)); const rm = new THREE.Mesh(rg, slab); rm.receiveShadow = true; g.add(rm);
+  surfaced(wet(bounce(slab)), FLOOR, '.34', .85, { bump: .5, old: .5 }); const rm = new THREE.Mesh(rg, slab); rm.receiveShadow = true; g.add(rm);
 
   // ── The causeway: a bank of broken rock, open at its small bridge ──
   const speck = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#8c8a84'; c.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { const x = R() * w, y = R() * h, r = 3 + R() * 9, v = 95 + R() * 120 | 0; for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) { c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28 + i, q = r * (.75 + .4 * ((i * 7 + k * 13) % 10) / 10); c.lineTo(x + dx + Math.cos(a) * q, y + dy + Math.sin(a) * q); } c.closePath(); c.fillStyle = `rgb(${v},${v - 3},${v - 9})`; c.fill(); c.strokeStyle = 'rgba(30,30,32,.55)'; c.lineWidth = 1.4; c.stroke(); } } }); speck.wrapS = speck.wrapT = THREE.RepeatWrapping;
@@ -74,7 +76,7 @@ export function buildShore(small) {
 
   // ── Guard rails, lamps and the plaza's tall lights ──
   const rail = new Beams(), poles = new Beams(), L = [], V = (o, x, y) => o.p.clone().addScaledVector(o.r, x).add(new THREE.Vector3(0, y, 0));
-  for (const q of [s, n]) for (let i = 0; i + 2 < q.out.length; i += 2) { const a = q.out[i], b = q.out[i + 2]; if (a.w > 10.5 || b.w > 10.5) continue; for (const e of [-1, 1]) { rail.add(V(a, e * (a.w - .25), .72), V(b, e * (b.w - .25), .72), .1, .34).add(V(a, e * (a.w - .2), 0), V(a, e * (a.w - .2), .8), .14); } }
+  for (const q of [s, n]) for (let i = 0; i + 2 < q.out.length; i += 2) { const a = q.out[i], b = q.out[i + 2]; if (a.w > 10.5 || b.w > 10.5 || a.n < 0 && a.n > WALL - 2) continue; for (const e of [-1, 1]) { rail.add(V(a, e * (a.w - .25), .72), V(b, e * (b.w - .25), .72), .1, .34).add(V(a, e * (a.w - .2), 0), V(a, e * (a.w - .2), .8), .14); } }
   for (const q of [s, n]) for (let i = 6; i < q.out.length; i += 10) { const a = q.out[i]; if (a.w > 14 && a.n < 3780 && a.n > 0) continue; for (const e of a.w > 14 ? [-1, 1] : [i % 20 === 6 ? -1 : 1]) { const b = V(a, e * (a.w + .5), 0), t = V(a, e * (a.w + .5), 9.5), h = V(a, e * (a.w - 2.4), 10.4); poles.add(b, t, .18).add(t, h, .13); L.push({ p: h, c: 0xfff0d2, r: .42, k: 1.4 }); } }
   const k0 = n.out.reduce((b, o, i, l) => Math.abs(o.n - 3658.5) < Math.abs(l[b].n - 3658.5) ? i : b, 0), hub = n.out[k0];
   for (const d of [-70, -34, 34, 68]) for (const e of [-1, 1]) { const o = n.out[k0 + Math.round(d / n.d)], b = V(o, e * (o.w + 2.5), 0), t = V(o, e * (o.w + 2.5), 17); poles.add(b, t, .3); for (const j of [-1, 0, 1]) { const h = V(o, e * (o.w + .8), 17.2).addScaledVector(new THREE.Vector3(o.r.z, 0, -o.r.x), j * 1.4); poles.add(t, h, .14); L.push({ p: h, c: 0xfff3dc, r: .5, k: 1.5 }); } }

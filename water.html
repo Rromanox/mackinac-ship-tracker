@@ -1,0 +1,180 @@
+<!doctype html>
+<!--
+  Mackinac Bridge Ship Tracker
+  Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
+  Proprietary and confidential -- see LICENSE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Currents and Ice at the Mackinac Bridge, Live Map</title>
+<link rel="canonical" href="https://ships.shadowofthebridge.com/water">
+<meta name="description" content="Which way is the water flowing under the Mackinac Bridge? A moving map of the currents in the Straits for the next two days, and the ice through the winter.">
+<!-- preview -->
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="Which way is the water going?"><meta property="og:description" content="A moving map of the currents and the ice in the Straits of Mackinac."><meta property="og:url" content="https://ships.shadowofthebridge.com/water"><meta property="og:image" content="https://ships.shadowofthebridge.com/brand/share-home.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Mackinac Bridge"><meta name="twitter:card" content="summary_large_image">
+<!-- /preview -->
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<style>
+/* The map: the lake bed, then the moving water or the ice on a canvas, then the land on top, so nothing runs up the beach */
+  .sea { position:relative; height:clamp(25rem,calc(100svh - var(--bar) - 11rem),62rem); overflow:hidden; background:#0c3148; } .world { position:absolute; } .world img { position:absolute; inset:0; width:100%; height:100%; } .sea canvas { position:absolute; inset:0; width:100%; height:100%; } .world svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  .place { position:absolute; transform:translate(-50%,-50%); font-weight:600; font-size:.92rem; line-height:1.1; text-align:center; color:#e7eee6; text-shadow:0 0 4px #10261c,0 0 4px #10261c,0 0 8px #10261c; white-space:nowrap; } .place.lake { font:800 clamp(1.5rem,.9rem + 1.5vw,2.6rem)/1 var(--sign); color:#d9ecf4; text-shadow:0 0 1rem rgba(5,30,46,.9); }
+  .say { position:absolute; z-index:3; left:var(--gut); top:clamp(1rem,2.4vw,2.4rem); max-width:min(30rem,calc(100% - 2*var(--gut))); background:rgba(7,30,45,.84); border-radius:10px; padding:1rem 1.3rem .95rem; pointer-events:none; } .say h1 { font-size:clamp(1.8rem,1.2rem + 1.9vw,3.3rem); } .say p { margin-top:.5rem; font-size:1.1rem; line-height:1.4; } .say b { font-weight:800; }
+  .tabs { position:absolute; z-index:4; right:var(--gut); top:clamp(1rem,2.4vw,2.4rem); display:flex; background:rgba(7,30,45,.88); border-radius:8px; padding:.25rem; } .tabs button { border:0; background:none; border-radius:6px; min-height:2.75rem; padding:.2rem 1.15rem 0; font-weight:600; color:var(--soft); } .tabs button[aria-pressed=true] { background:var(--sea); color:#071e2d; }
+  .scale { position:absolute; z-index:3; right:var(--gut); bottom:1rem; display:flex; align-items:center; gap:.6rem; font-size:.92rem; color:#e3edf1; text-shadow:0 0 6px #082030,0 0 6px #082030; } .scale i { width:7rem; height:.55rem; border-radius:3px; background:linear-gradient(90deg,#3c86a6,#8fd3ee 50%,#fff); } .ice .scale i { background:linear-gradient(90deg,#1b5573,#8fb7c8 50%,#fff); }
+  /* The hours: one bar for each, up to Lake Huron, down to Lake Michigan. The same box shows the days of ice */
+  .line { background:var(--water); padding:1.1rem var(--gut) 1.4rem; display:grid; grid-template-columns:auto minmax(0,1fr); gap:0 1.4rem; align-items:center; } .play { width:3.4rem; height:3.4rem; border-radius:50%; border:0; background:#f6c24f; color:#071e2d; display:grid; place-items:center; } .play:hover { background:#ffd57a; } .play svg { width:1.4rem; height:1.4rem; }
+  .track { position:relative; height:5.4rem; touch-action:pan-y; cursor:ew-resize; } .track svg { position:absolute; inset:0; width:100%; height:100%; } .track input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize; } .track input:focus-visible + .hand { outline:3px solid var(--sea); outline-offset:2px; }
+  .hand { position:absolute; top:-.1rem; bottom:1.1rem; width:3px; margin-left:-1.5px; background:#fff; border-radius:2px; pointer-events:none; } .ticks { position:absolute; left:0; right:0; bottom:0; height:1.1rem; color:var(--soft); font-size:.9rem; line-height:1.1rem; pointer-events:none; } .ticks span { position:absolute; white-space:nowrap; transform:translateX(-50%); } .ticks span.now { color:#fff; font-weight:800; } .ticks span:first-child { transform:none; }
+  .ways { grid-column:2; display:flex; flex-wrap:wrap; gap:.3rem 1.5rem; margin-top:.7rem; color:var(--soft); font-size:.95rem; } .ways span { display:flex; align-items:center; gap:.5rem; } .ways i { width:.9rem; height:.9rem; border-radius:3px; background:var(--c); } .ways button { border:0; background:var(--raise); border-radius:6px; min-height:2.6rem; padding:.2rem 1rem 0; font-weight:600; color:var(--text); } .ways button[aria-pressed=true] { background:var(--sea); color:#071e2d; }
+  .log-side { padding:clamp(2.6rem,4.5vw,5rem) var(--gut) 4rem; } .cols { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2.4rem clamp(1.8rem,4vw,4.5rem); } .cols h2 { font-size:clamp(1.7rem,1.2rem + 1.1vw,2.5rem); margin-bottom:.7rem; } .cols p { max-width:46ch; } .more { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:2.8rem; }
+  @media (max-width:900px) { .sea { height:calc(100svh - var(--bar) - 15.5rem - env(safe-area-inset-bottom)); min-height:24rem; } .tabs { top:auto; right:auto; left:var(--gut); bottom:.9rem; } .scale { bottom:1.5rem; } .scale i { width:4rem; } .cols { grid-template-columns:minmax(0,1fr); } .line { gap:0 .9rem; padding-top:.9rem; } .ways { grid-column:1/-1; } .place { font-size:.82rem; } .say { left:.7rem; right:.7rem; top:.7rem; max-width:none; padding:.75rem .95rem .6rem; } .say p { font-size:1rem; margin-top:.3rem; } }
+  @media (max-width:420px) { .scale span { font-size:.82rem; } .tabs button { padding:.2rem .8rem 0; } }
+</style>
+<link rel="stylesheet" href="/extras.css">
+<script src="/extras.js"></script>
+</head>
+<body>
+<header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic">Traffic</a><a href="/map" data-short="Map">Live map</a><a href="/3d" data-short="3D view">3D view</a><a class="wide" href="/conditions">Bridge conditions</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+<main>
+  <section class="sea" id="sea" aria-label="Map of the Straits">
+    <div class="world" id="world"><img id="bed" alt="" decoding="async"></div><canvas id="move" aria-hidden="true"></canvas>
+    <div class="world" id="land"><img id="shore" alt="" decoding="async"><svg viewBox="0 0 56 36" aria-hidden="true"><path d="M25.72 19.2 26.44 12.3" stroke="#04131d" stroke-width=".3" opacity=".7"/><path d="M25.72 19.2 26.44 12.3" stroke="#52d3a0" stroke-width=".13"/><path d="M25.97 16.61h.1M26.09 15.47h.1" stroke="#f6c24f" stroke-width=".34"/></svg></div>
+    <div class="say"><h1 id="word">Currents and ice</h1><p id="gist">Reading the water…</p></div>
+    <div class="tabs" role="group" aria-label="What to show"><button type="button" id="t-flow" aria-pressed="true">Currents</button><button type="button" id="t-ice" aria-pressed="false">Ice</button></div>
+    <div class="scale" aria-hidden="true"><span id="lo">Slow</span><i></i><span id="hi">Fast</span></div>
+  </section>
+  <section class="line" aria-label="Time"><button type="button" class="play" id="play" aria-label="Play"></button>
+    <div class="track" id="track"><svg id="bars" preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" id="bar" min="0" max="1" step="any" value="0" aria-label="Time"><div class="hand" id="hand"></div><div class="ticks" id="ticks" aria-hidden="true"></div></div>
+    <div class="ways" id="ways"></div></section>
+  <section class="log-side" aria-label="About the water">
+    <div class="cols" id="about-flow">
+      <div><h2>The water changes its mind</h2><p>Wind and air pressure push Lake Michigan and Lake Huron up and down, and the water runs through here to level them out. It turns around every day or few. At its strongest, it can be ten times the water of Niagara Falls.</p></div>
+      <div><h2>Two lakes, or one?</h2><p>Michigan and Huron lie at the same height and are joined right under the bridge, so to a scientist they are one lake. By area, that makes it the largest freshwater lake in the world.</p></div>
+      <div><h2>What the ships feel</h2><p>A freighter here makes about 12 mph. A strong current pushes her ahead, holds her back or sets her sideways in the gap between the towers.</p></div></div>
+    <div class="cols" id="about-ice" hidden>
+      <div><h2>When the lake closes</h2><p>In the winter of 2026 the Straits were almost covered by the first week of March. Most of it was gone by the third week of April.</p></div>
+      <div><h2>Who keeps it open</h2><p>The Coast Guard breaks a track for the ships. Her icebreaker Mackinaw has her home in Cheboygan, and you can often see her from Mackinaw City. Most freighters rest from mid-January to late March, while the Soo Locks are closed.</p></div>
+      <div><h2>The ice bridge</h2><p>When the ice is thick enough, islanders cross from Mackinac Island to St. Ignace by snowmobile, and mark the way with old Christmas trees. Never walk out on the strength of this map.</p></div></div>
+    <div class="more"><a class="btn" href="/3d?try=drain">See the lake without water, in 3D</a><a class="btn" href="/deep">Go down 295 feet</a><a class="btn" href="/map">Ships on the live map</a></div>
+    <div class="note">Currents: the surface water in <a href="https://tidesandcurrents.noaa.gov/ofs/lmhofs/lmhofs.html" target="_blank" rel="noopener">NOAA's lake model</a>, a computer's estimate and not a measurement. The lines move much faster than the real water. Ice: NOAA's daily <a href="https://www.glerl.noaa.gov/data/ice/" target="_blank" rel="noopener">Great Lakes ice charts</a>, in squares of about a mile. Lake bed: NOAA. Not for navigation, and not for going out on the ice. Times are local (Eastern).</div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id), TZ = 'America/Detroit', f = o => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o }), HOUR = 36e5, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, clock = f({ hour: 'numeric' }), day = f({ weekday: 'long' }), dayKey = f({ year: 'numeric', month: '2-digit', day: '2-digit' }), md = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' }), mon = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short' });
+const KM = { w: 56, h: 36, x0: -26, n1: 16 }, LAT = 45.81535, LON = -84.72794, M_LAT = 111.1477, M_LON = 77.7206;   // the map: 56 by 36 km; x to the east and n to the north, from the middle of the bridge
+const ICONS = { play: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 2.5v15l13-7.500z"/></svg>', stop: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg>' };
+const unzip = async b => new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+const sea = $('sea'), cv = $('move'), g = cv.getContext('2d'), small = innerWidth < 900; $('bed').src = small ? '/lake/water-m.webp' : '/lake/water.webp'; $('shore').src = small ? '/lake/land-m.webp' : '/lake/land.webp';
+
+// ── The map fills its box; on a narrow screen the sides fall away and the bridge stays in view ──
+let S = 1, X = 0, Y = 0, CW = 0, CH = 0, dpr = 1; const NAMES = [[-18.5, -1.6, 'Lake<br>Michigan', 'lake'], [15.5, 7.8, 'Lake<br>Huron', 'lake'], [-.9, -5.4, 'Mackinaw City'], [.1, 6, 'St. Ignace'], [7.9, 5.6, 'Mackinac<br>Island'], [19, -5.400, 'Bois Blanc Island'], [-7.5, -3.9, 'Wilderness<br>State Park'], [20.6, -17.3, 'Cheboygan']];
+for (const [x, n, t, c] of NAMES) { const e = el('div', 'place' + (c ? ' ' + c : '')); e.innerHTML = t; e.style.left = (x - KM.x0) / KM.w * 100 + '%'; e.style.top = (KM.n1 - n) / KM.h * 100 + '%'; $('land').append(e); }
+function fit() {
+  CW = sea.clientWidth; CH = sea.clientHeight; dpr = Math.min(2, devicePixelRatio || 1); const narrow = CW < 900; S = Math.max(CW / KM.w, CH / KM.h * (narrow ? 1.18 : 1)); const cx = narrow ? 1.5 : 2, cn = narrow ? 0 : -1;
+  X = Math.min(0, Math.max(CW - KM.w * S, CW / 2 - (cx - KM.x0) * S)); Y = Math.min(0, Math.max(CH - KM.h * S, CH * (narrow ? .6 : .54) - (KM.n1 - cn) * S)); for (const id of ['world', 'land']) Object.assign($(id).style, { left: X + 'px', top: Y + 'px', width: KM.w * S + 'px', height: KM.h * S + 'px' });
+  cv.width = CW * dpr; cv.height = CH * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); seed(); if (tab === 'ice') drawIce();
+}
+
+// ── Currents ──
+let flow = null, ice = {}, tab = location.hash === '#ice' ? 'ice' : 'flow', season = null, at = 0, playing = false, drops = [], temp = null;
+function openFlow(j, b) {   // the numbers as they came, with the shore filled from the water next to it, so the lines do not slow down there
+  const N = j.w * j.h, F = j.times.length, U = new Float32Array(F * N), V = new Float32Array(F * N); let wet = new Uint8Array(N), top = [];
+  for (let k = 0; k < F; k++) for (let i = 0; i < N; i++) { const u = b[(k * 2) * N + i] << 24 >> 24, v = b[(k * 2 + 1) * N + i] << 24 >> 24; if (u !== -128) { if (!k) wet[i] = 1; U[k * N + i] = u / 100; V[k * N + i] = v / 100; if (i % 7 === 0) top.push(Math.hypot(u, v) / 100); } }
+  const sea = wet.slice(); for (let pass = 0; pass < 3; pass++) { const next = wet.slice(); for (let i = 0; i < N; i++) if (!wet[i]) { const c = i % j.w, near = [c && i - 1, c < j.w - 1 && i + 1, i - j.w, i + j.w].filter(q => q !== false && q >= 0 && q < N && wet[q]); if (near.length) { next[i] = 1; for (let k = 0; k < F; k++) { U[k * N + i] = near.reduce((s, q) => s + U[k * N + q], 0) / near.length; V[k * N + i] = near.reduce((s, q) => s + V[k * N + q], 0) / near.length; } } } wet = next; }
+  top.sort((a, b) => a - b); flow = { ...j, N, U, V, sea, fast: Math.max(.12, top[Math.floor(top.length * .97)]), gz: null };
+}
+function water(x, n, k, out) {   // the current at a place and a time, between the model's points and hours
+  const c = (LON + x / M_LON - flow.lon) / flow.step, r = (LAT + n / M_LAT - flow.lat) / flow.step, c0 = Math.max(0, Math.min(flow.w - 2, Math.floor(c))), r0 = Math.max(0, Math.min(flow.h - 2, Math.floor(r))), a = Math.max(0, Math.min(1, c - c0)), b = Math.max(0, Math.min(1, r - r0));
+  const k0 = Math.min(flow.times.length - 2, Math.floor(k)), t = k - k0, i = r0 * flow.w + c0, w = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b], q = [i, i + 1, i + flow.w, i + flow.w + 1]; let u = 0, v = 0;
+  for (let m = 0; m < 4; m++) { const p = k0 * flow.N + q[m], s = p + flow.N; u += w[m] * (flow.U[p] * (1 - t) + flow.U[s] * t); v += w[m] * (flow.V[p] * (1 - t) + flow.V[s] * t); } out[0] = u; out[1] = v; return out;
+}
+const o = [0, 0], put = d => { d.x = KM.x0 + (-X + Math.random() * CW) / S; d.n = KM.n1 - (-Y + Math.random() * CH) / S; d.life = 1 + Math.random() * 3.5; return d; };
+function seed() { const n = Math.round(Math.min(4200, Math.max(900, CW * CH / 330))); drops = Array.from({ length: n }, () => put({})); g.clearRect(0, 0, CW, CH); }
+const SHADES = ['rgba(92,160,188,.75)', 'rgba(128,196,222,.85)', 'rgba(176,222,240,.92)', 'rgba(222,242,250,.96)', '#fff'];
+function drawFlow(dt) {
+  g.globalCompositeOperation = 'destination-in'; g.fillStyle = `rgba(0,0,0,${Math.pow(.2, dt).toFixed(3)})`; g.fillRect(0, 0, CW, CH); g.globalCompositeOperation = 'source-over'; g.lineWidth = CW < 900 ? 1.3 : 1.5; g.lineCap = 'round';
+  const speed = 62 / flow.fast / S, paths = SHADES.map(() => new Path2D());   // the fastest water crosses the screen at about 60 dots a second, whatever the day
+  for (const d of drops) { d.life -= dt; if (d.life < 0) { put(d); continue; } water(d.x, d.n, at, o); const s = Math.hypot(o[0], o[1]), x = X + (d.x - KM.x0) * S, y = Y + (KM.n1 - d.n) * S; d.x += o[0] * speed * dt; d.n += o[1] * speed * dt; if (s < .004) { d.life -= dt * 2; continue; }
+    const p = paths[Math.min(4, Math.floor(s / flow.fast * 4.6))]; p.moveTo(x, y); p.lineTo(X + (d.x - KM.x0) * S, Y + (KM.n1 - d.n) * S); }
+  paths.forEach((p, i) => { g.strokeStyle = SHADES[i]; g.stroke(p); });
+}
+const across = k => { let s = 0; for (const u of [-.45, -.15, .15, .45]) s += water(u * .104, u * .995, k, o)[0]; return s / 4; };   // through the gap between the towers; plus is to the east
+const quick = ms => (Math.abs(ms) * (Units.km ? 3.6 : 2.237)).toFixed(1) + (Units.km ? ' km/h' : ' mph');
+const nowK = () => { const t = flow.times, n = Date.now(); let k = t.findIndex(x => x > n); return k < 0 ? t.length - 1 : k ? k - 1 + (n - t[k - 1]) / (t[k] - t[k - 1]) : 0; };
+const timeAt = k => { const a = Math.floor(k), b = Math.min(flow.times.length - 1, a + 1); return flow.times[a] + (flow.times[b] - flow.times[a]) * (k - a); };
+const whenSay = t => { const same = d => dayKey.format(t) === dayKey.format(Date.now() + d * 864e5); return (same(0) ? 'Today' : same(1) ? 'Tomorrow' : same(-1) ? 'Yesterday' : day.format(t)) + ' at ' + clock.format(t); };
+function sayFlow() {
+  const v = across(at), t = timeAt(at), now = Math.abs(t - Date.now()) < 40 * 6e4; $('word').textContent = Math.abs(v) < .025 ? 'The water is barely moving' : v > 0 ? 'Flowing toward Lake Huron' : 'Flowing toward Lake Michigan';
+  const b = el('b', null, now ? 'Right now' : whenSay(t)), rest = Math.abs(v) < .025 ? ' under the bridge.' : ' at about ' + quick(v) + ' under the bridge.'; $('gist').replaceChildren(b, rest); if (now && temp) $('gist').append(' The water is ' + Units.deg(temp.f) + ' ' + Units.degSign + ' at Mackinaw City.');
+  $('bar').setAttribute('aria-valuetext', b.textContent + ': ' + $('word').textContent);
+}
+
+// ── Ice: drawn as floes, so that a place with 40% ice looks 40% white ──
+const IW = small ? 560 : 980, IH = Math.round(IW * KM.h / KM.w), ic = document.createElement('canvas'); ic.width = IW; ic.height = IH; const ig = ic.getContext('2d'); let floes = null;
+function makeFloes() {   // plates of every size, as numbers from 0 to 1 that are spread evenly
+  const N = IW * IH, out = new Float32Array(N); let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (const [cell, k] of [[IW / 22, .5], [IW / 60, .32], [IW / 150, .18]]) { const gw = Math.ceil(IW / cell) + 3, gh = Math.ceil(IH / cell) + 3, p = Array.from({ length: gw * gh }, () => [r(), r(), r()]);
+    for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) { const fx = x / cell + 1, fy = y / cell + 1, cx = fx | 0, cy = fy | 0; let b1 = 9, b2 = 9, v = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const q = p[Math.min(gw * gh - 1, (cy + j) * gw + cx + i)], dx = cx + i + q[0] - fx, dy = cy + j + q[1] - fy, d = dx * dx + dy * dy; if (d < b1) { b2 = b1; b1 = d; v = q[2]; } else if (d < b2) b2 = d; } out[y * IW + x] += k * (v + Math.max(0, .55 - 3.4 * (Math.sqrt(b2) - Math.sqrt(b1)))); } }
+  const order = Uint32Array.from({ length: 4096 }, () => r() * N), srt = Float32Array.from(order, i => out[i]).sort(); floes = new Float32Array(N); for (let i = 0; i < N; i++) { let a = 0, b = 4095; while (a < b) { const m = a + b >> 1; if (srt[m] < out[i]) a = m + 1; else b = m; } floes[i] = a / 4095; }
+}
+function openIce(j, b) {
+  const N = j.w * j.h, D = j.days.length, C = new Float32Array(D * N), cover = [], inBox = Array.from({ length: N }, (_, i) => { const x = (j.lon + i % j.w * j.step - LON) * M_LON, n = (j.lat + Math.floor(i / j.w) * j.step - LAT) * M_LAT; return x > KM.x0 && x < KM.x0 + KM.w && n < KM.n1 && n > KM.n1 - KM.h; });
+  for (let k = 0; k < D; k++) { let wet = new Uint8Array(N), s = 0, c = 0; for (let i = 0; i < N; i++) if (b[k * N + i] !== 255) { wet[i] = 1; C[k * N + i] = b[k * N + i] / 100; if (inBox[i]) { s += C[k * N + i]; c++; } } cover.push(c ? s / c : 0);
+    for (let pass = 0; pass < 3; pass++) { const next = wet.slice(); for (let i = 0; i < N; i++) if (!wet[i]) { const c = i % j.w, near = [c && i - 1, c < j.w - 1 && i + 1, i - j.w, i + j.w].filter(q => q !== false && q >= 0 && q < N && wet[q]); if (near.length) { next[i] = 1; C[k * N + i] = near.reduce((s, q) => s + C[k * N + q], 0) / near.length; } } wet = next; } }
+  return { ...j, N, C, cover, gz: null };
+}
+function drawIce() {
+  const d = ice[season]; g.clearRect(0, 0, CW, CH); if (!d || !d.days.length) return; if (!floes) makeFloes(); const im = ig.createImageData(IW, IH), px = im.data, k0 = Math.min(d.days.length - 1, Math.floor(at)), k1 = Math.min(d.days.length - 1, k0 + 1), t = at - k0, A = k0 * d.N, B = k1 * d.N;
+  for (let y = 0; y < IH; y++) { const n = KM.n1 - (y + .5) / IH * KM.h, r = (LAT + n / M_LAT - d.lat) / d.step, r0 = r | 0, b = r - r0; for (let x = 0; x < IW; x++) { const c = (LON + (KM.x0 + (x + .5) / IW * KM.w) / M_LON - d.lon) / d.step, c0 = c | 0, a = c - c0, i = r0 * d.w + c0, m = q => d.C[A + q] * (1 - t) + d.C[B + q] * t;
+    const v = (m(i) * (1 - a) + m(i + 1) * a) * (1 - b) + (m(i + d.w) * (1 - a) + m(i + d.w + 1) * a) * b, fl = floes[y * IW + x], e = Math.max(0, Math.min(1, (v * 1.1 - .05 - fl) / .07 + .5)), p = (y * IW + x) * 4, tone = 255 - fl * 26; px[p] = tone - 10; px[p + 1] = tone - 3; px[p + 2] = 255; px[p + 3] = e * 232 + (1 - e) * Math.min(70, v * 90); } }
+  ig.putImageData(im, 0, 0); g.globalCompositeOperation = 'source-over'; g.imageSmoothingQuality = 'high'; g.drawImage(ic, X, Y, KM.w * S, KM.h * S);
+}
+const dayAt = k => Date.parse(ice[season].days[Math.round(k)] + 'T12:00:00Z'), pct = c => c < .01 ? 'No ice' : c < .05 ? 'A little ice' : Math.round(c * 100) + '% ice';
+function sayIce() {
+  const d = ice[season], live = season === 'now'; if (!d || !d.days.length) { $('word').textContent = d ? 'No ice charts yet' : 'This winter'; $('gist').textContent = d ? 'NOAA starts them again in December.' : 'NOAA’s ice charts are not answering right now. Try again a little later.'; return; } const k = Math.round(at), c = d.cover[k], last = live && k === d.days.length - 1, peak = ice.now && ice.now.days.length ? Math.max(...ice.now.cover) : 0;
+  $('word').textContent = live ? pct(c) + (c < .05 ? ' in the Straits' : '') : 'Winter of 2026: ' + pct(c).toLowerCase(); $('gist').replaceChildren(el('b', null, last ? 'The newest chart, ' + md.format(dayAt(k)) : md.format(dayAt(k)) + (live ? '' : ', 2026')), live ? '. Share of the water on this map that is covered.' : ice.now && peak < .05 ? '. This winter there is next to none yet.' : '. Share of the water on this map that was covered.');
+  $('bar').setAttribute('aria-valuetext', $('gist').textContent + ' ' + $('word').textContent);
+}
+
+// ── The line of time ──
+const last = () => tab === 'flow' ? flow ? flow.times.length - 1 : 1 : ice[season] && ice[season].days.length ? ice[season].days.length - 1 : 1;
+function line() {
+  const svg = $('bars'), ticks = [], n = last(); svg.setAttribute('viewBox', '0 0 1000 100'); let h = '';
+  if (tab === 'flow' && flow) { const v = flow.times.map((_, k) => across(k)), m = Math.max(.15, ...v.map(Math.abs)), w = 1000 / n; h = `<path d="M0 38H1000" stroke="rgba(214,234,243,.3)" stroke-width="1" vector-effect="non-scaling-stroke"/>` + Array.from({ length: n * 3 + 1 }, (_, i) => { const k = i / 3, s = across(Math.min(n, k)), y = Math.max(1.2, Math.abs(s) / m * 36), x = Math.max(0, k * w - w / 6 + 1); return `<rect x="${x.toFixed(1)}" width="${(Math.min(1000, k * w + w / 6 - 1) - x).toFixed(1)}" y="${(s > 0 ? 38 - y : 38).toFixed(1)}" height="${y.toFixed(1)}" fill="${s > 0 ? '#2fb283' : '#e2a72c'}"/>`; }).join('');
+    ticks.push([nowK() / n, 'Now', 'now']); flow.times.forEach((t, k) => { if (clock.format(t) === '12 PM' || clock.format(t) === '1 PM' || clock.format(t) === '2 PM') ticks.push([k / n, f({ weekday: 'short' }).format(t) + ' noon']); });
+    $('ways').innerHTML = '<span style="--c:#2fb283"><i></i>To Lake Huron</span><span style="--c:#e2a72c"><i></i>To Lake Michigan</span>'; }
+  else if (tab === 'ice') { const d = ice[season]; if (d && d.days.length) { h = `<path d="M0 76 ${d.cover.map((c, k) => `L${(k / n * 1000).toFixed(1)} ${(76 - c * 74).toFixed(1)}`).join(' ')} L1000 76Z" fill="#bfe0ec" opacity=".85"/><path d="M0 76H1000" stroke="rgba(214,234,243,.3)" vector-effect="non-scaling-stroke"/>`; d.days.forEach((x, k) => { if (x.endsWith('-01') || !k) ticks.push([k / n, mon.format(Date.parse(x + 'T12:00Z')) + (k ? '' : ' ' + +x.slice(8))]); if (season === 'now' && k === n) ticks.push([1, 'Now', 'now']); }); }
+    const b = [['now', 'This winter'], ['old', 'Winter of 2026']].map(([k, t]) => { const e = el('button', null, t); e.type = 'button'; e.setAttribute('aria-pressed', season === k); e.onclick = () => { season = k; start(); if (k === 'old') play(true); }; return e; }); $('ways').replaceChildren(...b); }
+  svg.innerHTML = h; const W = $('track').clientWidth, kept = []; for (const t of ticks) { const x = t[0] * W; if (kept.every(q => Math.abs(q[0] * W - x) > 74)) kept.push(t); } $('ticks').replaceChildren(...kept.sort((a, b) => a[0] - b[0]).map(([x, t, c]) => { const e = el('span', c, t); e.style.left = x * 100 + '%'; if (x > .97) e.style.transform = 'translateX(-100%)'; else if (x > .03) e.style.transform = 'translateX(-50%)'; else e.style.transform = 'none'; return e; }));
+  $('bar').max = n;
+}
+function show() { $('bar').value = at; $('hand').style.left = at / last() * 100 + '%'; if (tab === 'flow') { if (flow) sayFlow(); } else { sayIce(); drawIce(); } }
+function play(on) { playing = on; $('play').innerHTML = on ? ICONS.stop : ICONS.play; $('play').setAttribute('aria-label', on ? 'Pause' : 'Play'); if (on && at >= last() - .01) at = 0; }
+function start() {   // fresh tab or season: currents begin now, this winter's ice at its newest chart
+  play(false); sea.classList.toggle('ice', tab === 'ice'); $('t-flow').setAttribute('aria-pressed', tab === 'flow'); $('t-ice').setAttribute('aria-pressed', tab === 'ice'); $('about-flow').hidden = tab !== 'flow'; $('about-ice').hidden = tab !== 'ice'; $('lo').textContent = tab === 'flow' ? 'Slow' : 'Water'; $('hi').textContent = tab === 'flow' ? 'Fast' : 'Ice'; g.clearRect(0, 0, CW, CH);
+  if (tab === 'flow') at = flow ? nowK() : 0; else { const d = ice[season]; at = d && d.days.length ? season === 'now' ? d.days.length - 1 : d.cover.indexOf(Math.max(...d.cover)) : 0; } line(); show();
+}
+async function toIce() {
+  tab = 'ice'; history.replaceState(null, '', '#ice'); $('word').textContent = 'Ice'; $('gist').textContent = 'Reading the charts…';
+  if (!ice.old) await Promise.all([fetch('/lake/ice-2026.json').then(r => r.json()).then(async j => { ice.old = openIce(j, await unzip(j.gz)); }).catch(() => {}), fetch('/api/ice').then(r => r.json()).then(async j => { if (j.gz) ice.now = openIce(j, await unzip(j.gz)); else if (j.days) ice.now = j; }).catch(() => {})]);
+  if (tab !== 'ice') return; season = season || (ice.now && ice.now.cover.at(-1) >= .05 ? 'now' : 'old'); start(); if (season === 'old' && !calm) { at = 0; play(true); }
+}
+$('t-ice').onclick = toIce; $('t-flow').onclick = () => { tab = 'flow'; history.replaceState(null, '', location.pathname); start(); }; $('play').onclick = () => play(!playing); $('bar').oninput = () => { play(false); at = +$('bar').value; show(); };
+let prev = 0, drawn = 0; function tick(now) {
+  requestAnimationFrame(tick); const dt = Math.min(.05, (now - prev) / 1000); prev = now; if (scrollY > sea.offsetHeight) return;
+  if (playing) { at += dt * (tab === 'flow' ? 1.3 : 7); if (at >= last()) { at = last(); play(false); } if (tab === 'flow' || now - drawn > 45) { drawn = now; show(); } }
+  if (tab === 'flow' && flow && !(calm && drawn === -1)) { if (calm) { for (let i = 0; i < 40; i++) drawFlow(.03); drawn = -1; } else drawFlow(dt); }
+}
+async function read() { try { const r = await fetch('/api/currents'); if (!r.ok) throw 0; const j = await r.json(), first = !flow, was = flow && Math.abs(at - nowK()) < .2; openFlow(j, await unzip(j.gz)); temp = j.temp; if (tab === 'flow' && (first || was)) start(); } catch (e) { if (!flow && tab === 'flow') $('gist').textContent = 'NOAA’s model is not answering right now. Try again in a few minutes, or look at the ice.'; } setTimeout(read, flow ? 30 * 6e4 : 6e4); }
+new ResizeObserver(() => { fit(); line(); show(); }).observe(sea); play(false); if (tab === 'ice') toIce(); read(); requestAnimationFrame(tick);
+</script>
+<script src="/site.js" defer></script>
+</body>
+</html>
