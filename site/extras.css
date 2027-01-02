@@ -3,6 +3,8 @@
 :root { --tab:0px; }
 .units { background:none; border:1px solid rgba(214,234,243,.35); border-radius:6px; color:#d5e3ea; font:600 .92rem/1 Overpass,sans-serif; padding:.55rem .6rem .4rem; margin-left:.4rem; white-space:nowrap; cursor:pointer; } .units:hover { color:#fff; border-color:#fff; }
 .share-b { display:inline-flex; align-items:center; gap:.4rem; background:none; border:0; padding:.35rem 0 .3rem; font:600 .95rem/1.2 Overpass,sans-serif; color:var(--sea,#8fd3ee); cursor:pointer; } .share-b svg { width:1.05em; height:1.05em; margin-top:-.15em; flex:none; } .share-b:hover { text-decoration:underline; text-underline-offset:3px; }
+/* Bridge conditions: in the menu where a wide window has room for it. Everyone else gets there from the weather on the home page */
+.site-nav a.wide { display:none; } @media (min-width:1360px) { .site-nav a.wide { display:inline; } }
 .btn svg.ic { width:1.15em; height:1.15em; margin:-.2em .5rem 0 0; flex:none; }
 .toast { position:fixed; z-index:60; left:50%; bottom:calc(var(--tab) + 1.4rem); transform:translateX(-50%); background:#f2f7f8; color:#071e2d; font:600 1rem/1.3 Overpass,sans-serif; padding:.75rem 1.1rem .6rem; border-radius:8px; box-shadow:0 .5rem 1.6rem rgba(3,16,25,.45); max-width:calc(100vw - 2rem); }
 

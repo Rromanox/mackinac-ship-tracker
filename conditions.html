@@ -1,0 +1,141 @@
+<!doctype html>
+<!--
+  Mackinac Bridge Ship Tracker
+  Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
+  Proprietary and confidential -- see LICENSE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mackinac Bridge Conditions Now: Wind, Closures and Live Cam</title>
+<link rel="canonical" href="https://ships.shadowofthebridge.com/conditions">
+<meta name="description" content="Is the Mackinac Bridge open? The official wind warnings, escorts and closures, what they mean for cars, trailers and campers, and a live camera on the bridge.">
+<!-- preview -->
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="Mackinac Bridge conditions now"><meta property="og:description" content="Wind warnings, escorts and closures, what they mean for your vehicle, and a live camera on the bridge."><meta property="og:url" content="https://ships.shadowofthebridge.com/conditions"><meta property="og:image" content="https://ships.shadowofthebridge.com/brand/share-home.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Mackinac Bridge"><meta name="twitter:card" content="summary_large_image">
+<!-- /preview -->
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<style>
+  /* One color for each step, the same everywhere on the page: in the heading's bar, on the wind scale and in the 30 days */
+  :root { --clear:#3f7d76; --wind:#f6c24f; --escort:#f0813a; --partial:#e0364a; --closed:#e0364a; --fog:#9db7c4; --other:#9db7c4; } .log-side { --clear:#cbdadf; --wind:#e0a020; --escort:#c9571b; --partial:#9c1c2b; --closed:#9c1c2b; --fog:#7793a3; --other:#7793a3; }
+  .head { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,34rem); gap:1rem 4rem; align-items:end; padding:clamp(2rem,3.5vw,4rem) var(--gut) 0; } .head p { color:var(--soft); margin-bottom:.8rem; } .head h1 { font-size:clamp(2.8rem,1.4rem + 4.4vw,5.6rem); }
+  .top { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:2.5rem clamp(2rem,4vw,5rem); align-items:start; padding:clamp(2rem,3vw,3.5rem) var(--gut) clamp(2.5rem,4vw,4.5rem); } .wait .top > *, .wait .steps, .wait .log-side { visibility:hidden; }
+  .sign-post { border-top:.7rem solid var(--c,var(--other)); padding-top:1.3rem; } .sign-post h2 { font-size:clamp(3.4rem,1.6rem + 5vw,7rem); line-height:.9; } .sign-post.long h2 { font-size:clamp(2.2rem,1.4rem + 2.8vw,4rem); } .gist { font-size:clamp(1.2rem,1rem + .5vw,1.55rem); line-height:1.35; margin-top:.8rem; } .stamp { color:var(--soft); margin-top:.6rem; }
+  .who { margin:1.6rem 0 0; } .who div { padding:.95rem 0 .85rem; border-top:1px solid var(--line); } .who dt { font-weight:800; } .who dd { margin:.15rem 0 0; font-size:1.1rem; } .who .no dd { font-weight:800; color:#ff9a8c; }
+  .old { background:#f6c24f; color:#071e2d; border-radius:6px; padding:1rem 1.2rem .9rem; margin-bottom:1.3rem; font-weight:600; } .old a { color:inherit; }
+  details { margin-top:1.1rem; border-top:1px solid var(--line); } summary { cursor:pointer; padding:1rem 0 .8rem; font-weight:600; color:var(--sea); } details p { color:var(--soft); margin-bottom:.8rem; }
+  .player { position:relative; overflow:hidden; aspect-ratio:16/9; background:#04131d; border-radius:6px; } .player iframe { border:0; } .cam-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; margin-top:.8rem; } .cam-bar > b { order:-1; margin-right:auto; font-weight:600; color:var(--soft); } .lc { display:inline-flex; align-items:center; gap:.5rem; min-height:2.75rem; background:var(--raise); border:0; border-radius:6px; padding:.1rem 1rem 0; font-weight:600; } .lc:hover { background:#1d5272; }
+  .steps { background:var(--water); padding:clamp(2.2rem,3.5vw,4rem) var(--gut); } .steps h2 { font-size:clamp(1.9rem,1.3rem + 1.6vw,3rem); } .scale { position:relative; display:flex; gap:2px; margin-top:5.4rem; } .band { flex:var(--n) 1 0; min-width:0; } .band i { display:block; height:1.1rem; background:var(--c); } .band:first-of-type i { border-radius:4px 0 0 4px; } .band:last-of-type i { border-radius:0 4px 4px 0; } .band b { display:block; margin-top:.6rem; font:800 clamp(1.15rem,.9rem + .9vw,1.9rem)/1 var(--sign); } .band span { display:block; margin-top:.2rem; color:var(--soft); }
+  .needle { position:absolute; z-index:1; top:-.5rem; left:var(--x,0%); width:4px; margin-left:-2px; height:2.1rem; background:#fff; border-radius:2px; transition:left .8s var(--ease); } .needle span { position:absolute; bottom:calc(100% + .35rem); left:50%; transform:translateX(calc(var(--x,0%)*-1)); white-space:nowrap; font:800 2rem/1 var(--sign); } .needle small { font:600 1rem/1 Overpass,sans-serif; color:var(--soft); margin-left:.4rem; } .steps p { color:var(--soft); margin-top:1.6rem; max-width:78ch; }
+  .log-side { padding:clamp(3rem,5vw,5.5rem) var(--gut) 4.5rem; } .log-side h2 { font-size:clamp(2.2rem,1.4rem + 2.2vw,3.6rem); } .sum { font-size:1.2rem; max-width:62ch; margin-top:.8rem; }
+  .month { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.5rem .8rem; margin-top:1.8rem; } .hours { display:flex; flex-direction:column; justify-content:space-between; color:var(--soft); font-size:.9rem; line-height:1; text-align:right; } .days { display:flex; gap:3px; height:13rem; } .day { position:relative; flex:1 1 0; min-width:0; background:var(--clear); border-radius:3px; overflow:hidden; } .day.now { background:linear-gradient(var(--clear) var(--t),transparent var(--t)); box-shadow:inset 0 0 0 1px var(--line); } .day button { position:absolute; left:0; right:0; padding:0; border:0; border-radius:0; min-height:3px; background:var(--c); } .day button:hover, .day button:focus-visible, .day button.on { filter:brightness(.8); outline:0; box-shadow:inset 0 0 0 2px #071e2d; }
+  .dates { grid-column:2; display:flex; gap:3px; color:var(--soft); font-size:.9rem; line-height:1.2; } .dates span { flex:1 1 0; min-width:0; white-space:nowrap; } .dates span:last-child { display:flex; justify-content:flex-end; } .read { min-height:1.6rem; margin-top:.9rem; font-weight:600; } .key { display:flex; flex-wrap:wrap; gap:.4rem 1.4rem; margin-top:.5rem; color:var(--soft); } .key span { display:flex; align-items:center; gap:.5rem; } .key i { width:.95rem; height:.95rem; border-radius:3px; background:var(--c); }
+  .two { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:3.5rem clamp(2rem,5vw,6rem); margin-top:4rem; } .two h2 { font-size:clamp(1.8rem,1.3rem + 1.2vw,2.6rem); margin-bottom:.9rem; } .turns { list-style:none; margin:0; padding:0; } .turns li { display:grid; grid-template-columns:.9rem minmax(0,1fr) auto; gap:.1rem .9rem; align-items:baseline; padding:.85rem 0 .7rem; border-top:1px solid var(--line); } .turns li:first-child { border-top:0; } .turns i { width:.9rem; height:.9rem; border-radius:3px; background:var(--c); } .turns b { font-weight:800; } .turns time { color:var(--soft); text-align:right; } .turns small { grid-column:2/-1; color:var(--soft); font-size:.95rem; }
+  .first p { margin-bottom:1rem; max-width:58ch; } .first .btn { margin:0 .5rem .6rem 0; }
+  @media (max-width:900px) { .head, .top, .two { grid-template-columns:minmax(0,1fr); } .cam { order:2; } .cam .player { margin:0 calc(-1*var(--gut)); border-radius:0; } .days, .dates { gap:2px; } .day:nth-child(-n+16), .dates span:nth-child(-n+16) { display:none; } .band span { font-size:.9rem; } .turns li { grid-template-columns:.9rem minmax(0,1fr); } .turns time { grid-column:2; text-align:left; } .turns small { grid-column:2; } .just-30 { display:none; } }
+  @media (min-width:901px) { .just-14 { display:none; } }
+</style>
+<link rel="stylesheet" href="/extras.css">
+<script src="/extras.js"></script>
+</head>
+<body>
+<header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic">Traffic</a><a href="/map" data-short="Map">Live map</a><a href="/3d" data-short="3D view">3D view</a><a class="wide" href="/conditions" aria-current="page">Bridge conditions</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+<main class="wait">
+  <div class="head"><h1>Mackinac Bridge Conditions</h1>
+    <p><span class="just-30">From the Mackinac Bridge Authority's own report, which we read every 5 minutes. </span>This is not the Authority's website. At the bridge, their signs and staff always come first.</p>
+    <div class="status" id="status" role="status"><i aria-hidden="true"></i><span id="statusText">Loading…</span></div></div>
+  <div class="top">
+    <section aria-label="Crossing now"><div class="old" id="old" hidden></div>
+      <div class="sign-post" id="post"><h2 id="word"></h2><p class="gist" id="gist"></p><p class="stamp" id="stamp"></p></div>
+      <dl class="who" id="who"></dl>
+      <details id="full"><summary>The Authority's full message</summary><div id="fullText"></div></details></section>
+    <section class="cam" aria-label="Live camera on the bridge"><div class="player" id="player"></div><div class="cam-bar" id="tools"><b>The bridge, live</b><a class="btn" href="/live">Larger picture</a></div></section>
+  </div>
+  <section class="steps" aria-label="What each wind speed means"><h2>What the wind does to the crossing</h2>
+    <div class="scale" id="scale"><div class="needle" id="needle" hidden><span id="blow"></span></div></div>
+    <p>These are the Authority's steps, for steady wind and not for gusts. It can act sooner when the weather is bad in other ways. The white mark is the wind near the bridge from our weather reading, not from the Authority's gauges on the bridge, where it can be stronger.</p></section>
+  <section class="log-side" aria-label="The last weeks">
+    <h2><span class="just-30">The last 30 days</span><span class="just-14">The last 14 days</span></h2><p class="sum" id="sum"></p>
+    <div class="month"><div class="hours" aria-hidden="true"><span>12 AM</span><span>6 AM</span><span>Noon</span><span>6 PM</span><span>12 AM</span></div><div class="days" id="days"></div><div class="dates" id="dates" aria-hidden="true"></div></div>
+    <p class="read" id="read" aria-live="polite"></p><div class="key" id="key"></div>
+    <div class="two">
+      <section><h2>Latest changes</h2><ul class="turns" id="turns"></ul></section>
+      <section class="first"><h2>Hear it from the Authority</h2>
+        <p>Text <b>MacBridge</b> to <b>67283</b> and they text you when the bridge closes or reopens. In the Straits area, the radio has it on AM 530 and 1610.</p>
+        <p><a class="btn" href="https://www.mackinacbridge.org/fares-traffic/conditions/" target="_blank" rel="noopener">Official conditions page</a><a class="btn" href="https://www.mackinacbridge.org/fares-traffic/bridge-cam/" target="_blank" rel="noopener">Their cameras</a></p>
+        <h2>Falling ice</h2>
+        <p>In winter, ice can build up on the towers and cables. When it starts to fall, the Authority closes the bridge to everyone until it stops. It says it cannot predict when that will be, so plan for a wait.</p>
+        <p>If you get stuck, Mackinaw City is a good place to wait, and <a href="/upcoming">ships keep passing underneath</a>.</p></section>
+    </div>
+    <div class="note">Status, wording and posting times come from the <a href="https://www.mackinacbridge.org/fares-traffic/conditions/" target="_blank" rel="noopener">Mackinac Bridge Authority</a>; the wind steps from <a href="https://www.mackinacbridge.org/?p=6698" target="_blank" rel="noopener">its wind policy</a>. We save a change when we see it, so times here can be up to 5 minutes late. All times are local (Eastern).</div>
+  </section>
+</main>
+<script src="/livecam.js"></script>
+<script>
+const $ = id => document.getElementById(id), TZ = 'America/Detroit', f = o => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...o });
+const time = f({ hour: 'numeric', minute: '2-digit' }), day = f({ weekday: 'short', month: 'short', day: 'numeric' }), short = f({ month: 'short', day: 'numeric' }), ymd = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+// What each kind of status means, in short. The words of the Authority are right below it, in full
+const MEANS = {
+  clear: ['All clear', 'No wind, fog or ice warnings. Everyone can cross as usual.', []],
+  wind: ['High wind warning', 'Open to everyone, slowly.', [['Every driver', '20 mph at most, four-way flashers on, outside lane'], ['Campers, motor homes, trailers and box trucks', 'Most at risk in this wind. Take extra care']]],
+  escort: ['Wind escort', 'Open, but some vehicles cannot cross on their own.', [['Cars with nothing on the roof or behind', 'Slow to 20 mph near the bridge and be ready to stop'], ['Campers, boats, trailers with high sides, moving trucks, box semis, and cars with a boat, bikes or luggage on the roof', 'Must wait for an escort. Staff at both ends tell you when to go', 'no']]],
+  partial: ['Partly closed', 'Open only to cars, passenger vans and empty pickups.', [['Cars, passenger vans, and pickups with an empty, uncovered bed', 'Can cross at 20 mph or less. Be ready to stop'], ['Every other vehicle, and anything being towed', 'Cannot cross until the wind drops', 'no']]],
+  closed: ['Closed', 'Nobody can cross until the Authority reopens the bridge.', []],
+  fog: ['Fog warning', 'Open to everyone, slowly.', [['Every driver', '20 mph at most, low-beam headlights on']]]
+};
+const NAMES = { clear: 'All clear', wind: 'High wind warning', escort: 'Wind escort', partial: 'Partly closed', closed: 'Closed', fog: 'Fog warning', other: 'Other notice' }, color = (e, k) => { e.style.setProperty('--c', 'var(--' + k + ')'); return e; };
+const long = ms => { const m = Math.round(ms / 6e4), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? d + (d === 1 ? ' day' : ' days') + (h % 24 ? ' ' + h % 24 + ' hr' : '') : h ? h + ' hr' + (m % 60 ? ' ' + m % 60 + ' min' : '') : m + ' min'; };
+const isToday = t => ymd.format(t) === ymd.format(Date.now()), when = t => (isToday(t) ? 'today' : day.format(t)) + ', ' + time.format(t);
+
+let d = null, failed = false, shown = '';
+function showNow() {
+  const n = d.now, m = MEANS[n.kind] || [n.status, '', []]; color($('post'), n.kind); $('post').classList.toggle('long', m[0].length > 24);
+  $('word').textContent = m[0]; $('gist').textContent = m[1]; $('gist').hidden = !m[1];
+  $('stamp').textContent = (m[0].toLowerCase() === n.status.toLowerCase() ? '' : 'Official status: “' + n.status + '”. ') + (d.since ? 'In effect since ' + when(d.since) + '.' : '');
+  $('who').replaceChildren(...m[2].map(r => { const x = el('div', r[2]); x.append(el('dt', null, r[0]), el('dd', null, r[1])); return x; }));
+  const extra = n.paragraphs.slice(1).map(p => p.replace(/^construction\s+nb and sb$/i, 'Construction in both directions').replace(/^construction\s+nb$/i, 'Construction, northbound').replace(/^construction\s+sb$/i, 'Construction, southbound')); if (extra.length) { const x = el('div'); x.append(el('dt', null, 'Also posted'), el('dd', null, extra.join('. '))); $('who').append(x); }
+  $('fullText').replaceChildren(...n.paragraphs.map(p => el('p', null, p)), el('p', null, 'Posted by the Authority ' + n.posted)); if (shown !== n.status) { $('full').open = !MEANS[n.kind] || n.kind === 'closed'; shown = n.status; }
+}
+// The days: one column for each, midnight at the top. Only what is out of the ordinary gets a color
+const startOf = key => { let t = Date.parse(key + 'T05:00:00Z'); for (let i = 0; i < 3 && ymd.format(t - 1) === key; i++) t -= 36e5; return t; };   // midnight here is 4 or 5 in the morning in UTC
+function showDays() {
+  const now = Date.now(), turns = d.log.map((h, i) => ({ ...h, end: i ? d.log[i - 1].at : now })), keys = []; for (let t = startOf(ymd.format(now)) + 432e5; keys.length < 30; t -= 864e5) keys.unshift(ymd.format(t));
+  const cols = keys.map(k => { const a = startOf(k), b = startOf(ymd.format(a + 108e6)), c = el('div', 'day'); if (b > now) { c.classList.add('now'); c.style.setProperty('--t', (now - a) / (b - a) * 100 + '%'); }
+    for (const h of turns) { if (h.kind === 'clear' || h.end <= a || h.at >= b) continue; const s = Math.max(a, h.at), e = Math.min(b, h.end), x = color(el('button'), h.kind); x.type = 'button'; x.style.top = (s - a) / (b - a) * 100 + '%'; x.style.height = (e - s) / (b - a) * 100 + '%';
+      const say = NAMES[h.kind] + ', ' + when(h.at) + (h.end === now ? ' until now' : ' to ' + (ymd.format(h.at) === ymd.format(h.end) ? time.format(h.end) : when(h.end))) + ' (' + long(h.end - h.at) + ')'; x.setAttribute('aria-label', say); x.onpointerenter = x.onfocus = x.onclick = () => { $('read').textContent = say; }; c.append(x); }
+    return c; });
+  $('days').replaceChildren(...cols); $('dates').replaceChildren(...keys.map((k, i) => el('span', null, (29 - i) % 5 === 4 ? short.format(startOf(k) + 432e5) : i === 29 ? 'Today' : '')));
+  const wide = matchMedia('(min-width:901px)').matches, from = startOf(keys[wide ? 0 : 16]), span = now - from, hours = ks => turns.reduce((n, h) => n + (ks.includes(h.kind) ? Math.max(0, h.end - Math.max(from, h.at)) : 0), 0), on = ks => keys.slice(wide ? 0 : 16).filter(k => { const a = startOf(k); return turns.some(h => ks.includes(h.kind) && h.end > a && h.at < a + 864e5); }).length;
+  const days = n => n === 1 ? '1 day' : n + ' days', w = Math.round(hours(['wind', 'escort', 'partial', 'closed']) / span * 100), e = on(['escort']), p = on(['partial']), c = on(['closed']);
+  $('sum').textContent = (w ? 'A wind warning or worse was up ' + w + '% of the time. ' : 'No wind warnings. ') + (e ? 'Trailers and campers needed an escort on ' + days(e) + '. ' : 'Nobody needed an escort. ') + (p ? 'The bridge was partly closed on ' + days(p) + (c ? ' and closed on ' + days(c) : '') + '.' : c ? 'The bridge was closed on ' + days(c) + '.' : 'It never closed.');
+  if (!$('read').textContent) $('read').textContent = wide ? 'Point at a color to see when it was.' : 'Tap a color to see when it was.';
+  $('key').replaceChildren(...['clear', 'wind', 'escort', 'partial', 'fog'].concat(turns.some(h => h.kind === 'closed') ? 'closed' : [], turns.some(h => h.kind === 'other') ? 'other' : []).map(k => { const s = el('span'); s.append(color(el('i'), k), NAMES[k]); return s; }));
+  $('turns').replaceChildren(...turns.slice(0, 8).map(h => { const li = el('li'), t = el('time', null, when(h.at).replace(/^t/, 'T')); t.dateTime = new Date(h.at).toISOString(); li.append(color(el('i'), h.kind), el('b', null, NAMES[h.kind] === 'Other notice' ? h.status : NAMES[h.kind]), t, el('small', null, h.end === now ? 'Up now, for ' + long(now - h.at) : 'Lasted ' + long(h.end - h.at))); return li; }));
+}
+function showStatus() {   // never let an old report look like a fresh one
+  const ok = d && d.lastOkAt, old = ok && Date.now() - ok > 18e5, min = ok ? Math.round((Date.now() - ok) / 6e4) : 0; $('status').classList.toggle('bad', failed || !ok || old);
+  $('statusText').textContent = !d ? (failed ? 'Could not load the report. Trying again…' : 'Loading…') : !ok ? 'Asking the Authority for the latest report…' : 'Report read ' + (min < 1 ? 'just now' : min + ' min ago') + (failed ? '. Could not update, trying again' : '');
+  $('old').hidden = !(old || d && !ok); if (!$('old').hidden) { const a = el('a', null, 'Check the official page before you go'); a.href = 'https://www.mackinacbridge.org/fares-traffic/conditions/'; $('old').replaceChildren(ok ? 'We have not been able to read the Authority\'s report since ' + when(ok) + ', so this may be out of date. ' : 'This is the last report we saved, and it may be out of date. ', a, '.'); }
+}
+async function load() {
+  try { const r = await fetch('/api/bridge-now', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); const j = await r.json(); if (!j.now) throw new Error('empty'); d = j; failed = false; showNow(); showDays(); document.querySelector('main').classList.remove('wait'); } catch (e) { failed = true; }
+  showStatus(); setTimeout(load, d && d.lastOkAt ? 60000 : 15000);
+}
+setInterval(showStatus, 15000); load();
+
+const STEPS = [[0, 20, 'clear', 'Usual'], [20, 35, 'wind', 'Warning'], [35, 50, 'escort', 'Escort'], [50, 65, 'partial', 'Partly closed'], [65, 75, 'closed', 'Closed']];
+$('scale').append(...STEPS.map(s => { const b = color(el('div', 'band'), s[2]); b.style.setProperty('--n', s[1] - s[0]); b.append(el('i'), el('b', null, s[3]), el('span', null, s[0] === 65 ? Units.wind(65) + '+' : Units.wind(s[0]) + '–' + Units.wind(s[1]))); return b; }));
+async function wind() { try { const c = (await (await fetch('/api/weather')).json()).current, v = c.wind_speed_10m; $('needle').style.setProperty('--x', Math.min(74, v) / 75 * 100 + '%'); $('blow').replaceChildren(Units.wind(v) + ' ' + Units.windSign, el('small', null, c.wind_gusts_10m >= v + 8 ? 'now, gusts ' + Units.wind(c.wind_gusts_10m) : 'now')); $('needle').hidden = false; } catch (e) { /* the scale stands without it */ } setTimeout(wind, 6e5); } wind();
+
+const cam = LiveCam.player($('player'), { tools: $('tools'), words: true });
+async function live() { try { const c = (await (await fetch('/api/live-streams')).json()).cams.find(x => x.key === 'bridge'); if (c && c.videoId !== cam.id) cam.play(c.videoId, 'Mackinac Bridge live camera'); document.querySelector('.cam').hidden = !c; } catch (e) { if (!cam.id) document.querySelector('.cam').hidden = true; } setTimeout(live, 3e5); } live();
+</script>
+<script src="/site.js" defer></script>
+</body>
+</html>

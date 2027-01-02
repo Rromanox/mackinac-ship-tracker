@@ -766,7 +766,7 @@ const LIVE_CAMS = [   // shown in this order; the first one plays by itself
 ];
 // Last known IDs (2026-11-06), used until a lookup or the saved copy says otherwise
 let liveIds = { freighter: 'oDDBvHSIBcA', bridge: 'Mf_qId_7mlM', aurora: 'CVZSqQVU6l0' };
-let liveStreams = { at: 0, source: 'built-in' };
+let liveStreams = { at: 0, source: 'built-in' }, onAir = new Set();   // onAir: the IDs the Live tab listed last time
 function liveLockups(html) {
   const start = html.indexOf('var ytInitialData = ');
   if (start < 0) return [];
@@ -803,7 +803,7 @@ async function refreshLiveStreams() {
   const found = {}; let source = null;
   try {
     const live = liveLockups(await ytGet('https://www.youtube.com/channel/' + YT_CHANNEL_ID + '/streams'));
-    LIVE_CAMS.forEach(c => { const v = live.find(x => c.match.test(x.title)); if (v) found[c.key] = v.videoId; });
+    LIVE_CAMS.forEach(c => { const v = live.find(x => c.match.test(x.title)); if (v) found[c.key] = v.videoId; }); onAir = new Set(live.map(x => x.videoId));
     if (Object.keys(found).length) source = 'live tab';
   } catch (e) { console.error('📺 Live tab lookup failed:', e.message); }
   if (Object.keys(found).length < LIVE_CAMS.length) {
@@ -835,6 +835,13 @@ app.get('/api/live-streams', (req, res) => {
   res.set('Cache-Control', 'public, max-age=120');
   const cams = LIVE_CAMS.filter(c => liveIds[c.key]).map(c => ({ key: c.key, label: c.label, videoId: liveIds[c.key] }));
   res.json({ cams, checkedAt: liveStreams.at || null, source: liveStreams.source, channel: 'https://www.youtube.com/@RivieraMotelMackinawCity/streams' });
+});
+
+// A page for each camera (live-pages.js), made for Google's LIVE badge: /live is the bridge, /live/freighter the ships
+const { CAMS: CAM_PAGES, details: camDetails, livePage } = require('./live-pages');
+for (const key of Object.keys(CAM_PAGES)) app.get(CAM_PAGES[key].path, async (req, res) => {
+  const id = liveIds[key], d = id ? await camDetails(id, ytGet) : {};
+  res.set('Cache-Control', 'public, max-age=120').type('html').send(livePage(await fs.promises.readFile(path.join(__dirname, 'live.html'), 'utf8'), key, id, d, onAir.has(id), SITE_URL));
 });
 
 // Health / status check (used by UptimeRobot and monitoring)
@@ -2030,6 +2037,17 @@ app.get('/api/bridge-conditions', async (req, res) => {
     history: history.map(h => ({ at: h.at, level: h.level, status: h.status, posted: h.posted, paragraphs: h.paragraphs }))
   });
 });
+// The public page about crossing the bridge (/conditions), and the short answer it and the other pages read
+const { publicReport } = require('./conditions');
+let condAnswer = null;
+app.get('/api/bridge-now', async (req, res) => {
+  if (!condAnswer || Date.now() - condAnswer.at > 30000) {
+    let history = []; try { if (bridgeCondCollection) history = await bridgeCondCollection.find({}).sort({ at: -1 }).limit(200).toArray(); } catch (e) { /* fall back to memory */ }
+    condAnswer = { at: Date.now(), body: publicReport({ source: MBA_URL, current: bridgeCond.current, checkedAt: bridgeCond.checkedAt, lastOkAt: bridgeCond.lastOkAt, history: history.length ? history : bridgeCondMemory }) };
+  }
+  res.set('Cache-Control', 'public, max-age=30').json(condAnswer.body);
+});
+app.get('/conditions', (req, res) => res.sendFile(path.join(__dirname, 'conditions.html')));
 app.get('/bridge-conditions', (req, res) => res.sendFile(path.join(__dirname, 'bridge-conditions.html')));
 
 // ── Live narration pause switch (manual, no redeploy) — controlled from /narrations ──

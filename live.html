@@ -1,0 +1,68 @@
+<!doctype html>
+<!--
+  Mackinac Bridge Ship Tracker
+  Copyright (c) 2026 Kevin Salazar Fernandes. All rights reserved.
+  Proprietary and confidential -- see LICENSE.
+  The server fills in the camera (live-pages.js): /live is the bridge, /live/freighter the ships.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="canonical" href="{{url}}">
+<meta name="description" content="{{text}}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ships Under the Mackinac Bridge"><meta property="og:title" content="{{name}}"><meta property="og:description" content="{{text}}"><meta property="og:url" content="{{url}}"><meta property="og:image" content="{{pic}}"><meta property="og:image:alt" content="{{name}}"><meta name="twitter:card" content="summary_large_image">
+{{data}}
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/brand/icon-180.png"><meta name="apple-mobile-web-app-title" content="Bridge Ships"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#071e2d">
+<link rel="icon" href="/brand/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<style>
+  /* The picture is the page: as large as the window allows, everything else under it */
+  main { --w:min(100%,calc((100svh - var(--bar) - 9.5rem)*16/9)); padding:clamp(1rem,1.6vw,2rem) var(--gut) 4rem; } .player { position:relative; overflow:hidden; width:var(--w); margin:0 auto; aspect-ratio:16/9; background:#04131d; border-radius:6px; } .player iframe { border:0; }
+  .player p { position:absolute; inset:0; display:grid; place-content:center; text-align:center; color:var(--soft); padding:1rem; }
+  .under { width:var(--w); margin:1.1rem auto 0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem 2rem; align-items:start; } h1 { font-size:clamp(2.1rem,1.2rem + 2.6vw,4rem); } .under p { color:var(--soft); margin-top:.45rem; } .since { display:inline-flex; align-items:center; gap:.5rem; color:var(--text); font-weight:600; } .since i { width:.65rem; height:.65rem; border-radius:50%; background:var(--hull); }
+  .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.6rem; } .lc { display:inline-flex; align-items:center; gap:.5rem; min-height:2.75rem; background:var(--raise); border:0; border-radius:6px; padding:.1rem 1rem 0; font-weight:600; } .lc:hover { background:#1d5272; } .lc svg { margin-top:-.15rem; }
+  .facts { width:var(--w); margin:2.4rem auto 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.5rem 3rem; } .facts h2 { font:600 1.05rem/1.3 Overpass,sans-serif; color:var(--soft); margin-bottom:.4rem; } .facts b { display:block; font:800 clamp(1.6rem,1.1rem + 1.1vw,2.5rem)/1 var(--sign); text-wrap:balance; } .facts a { color:inherit; text-decoration:none; } .facts a:hover b { text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:2px; } .facts span { display:block; margin-top:.35rem; color:var(--soft); }
+  @media (max-width:900px) { main { --w:100%; padding-top:0; } .player { width:auto; margin:0 calc(-1*var(--gut)); border-radius:0; } .under { grid-template-columns:1fr; gap:1.1rem; } .acts { justify-content:flex-start; } .facts { grid-template-columns:1fr; gap:1.5rem; } }
+  @media (max-width:900px) and (orientation:landscape) { .player { width:min(100%,calc((100svh - var(--bar) - var(--tab))*16/9)); margin:0 auto; } }
+</style>
+<link rel="stylesheet" href="/extras.css">
+<script src="/extras.js"></script>
+</head>
+<body>
+<header class="top-bar"><a class="brand" href="/passages"><img src="/brand/logo-mark.svg" alt="" width="42" height="42">Mackinac Straits</a>
+  <nav class="site-nav" aria-label="Pages"><a href="/passages" data-short="Home">Ships Under the Bridge</a><a href="/upcoming" data-short="Upcoming">Upcoming</a><a href="/traffic" data-short="Traffic">Traffic</a><a href="/map" data-short="Map">Live map</a><a href="/3d" data-short="3D view">3D view</a><a class="wide" href="/conditions">Bridge conditions</a><button type="button" class="units">mi °F</button><a class="stay-link" href="/passages#stay">Book a room</a></nav></header>
+<main>
+  <div class="player" id="player" data-cam="{{key}}" data-id="{{id}}"><p>The camera is off the air right now.</p></div>
+  <div class="under"><div><h1>{{name}}</h1><p>{{say}}</p><p class="since" id="since" data-at="{{since}}" hidden><i aria-hidden="true"></i><span></span></p></div>
+    <div class="acts"><div class="acts" id="tools"></div><a class="btn" href="{{other}}">{{ask}}</a></div></div>
+  <div class="facts">
+    <section><h2>Next at the bridge</h2><a href="/upcoming"><b id="ship">Checking…</b></a><span id="shipWhen"></span></section>
+    <section><h2>Crossing the bridge</h2><a href="/conditions"><b id="bridge">See bridge conditions</b></a><span id="bridgeWhen"></span></section>
+    <section><h2>At the bridge now</h2><b id="wx">Checking…</b><span id="wind"></span></section>
+  </div>
+</main>
+<script src="/livecam.js"></script>
+<script>
+const $ = id => document.getElementById(id), TZ = 'America/Detroit', box = $('player'), time = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+const cam = LiveCam.player(box, { tools: $('tools'), words: true }), name = document.querySelector('h1').textContent;
+if (box.dataset.id) cam.play(box.dataset.id, name);
+if ($('since').dataset.at) { $('since').lastChild.textContent = 'Live since ' + new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'long', day: 'numeric', year: 'numeric' }).format(new Date($('since').dataset.at)); $('since').hidden = false; }
+const ask = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); }, every = (f, s) => { const go = () => f().catch(() => {}).then(() => setTimeout(go, s * 1000)); go(); };
+every(async () => { const c = (await ask('/api/live-streams')).cams.find(x => x.key === box.dataset.cam); if (c && c.videoId !== cam.id) cam.play(c.videoId, name); }, 300);   // a stream that restarts gets a new video
+every(async () => {
+  let d; try { d = await ask('/api/ships/coming?limit=1&source=local'); } catch (e) { if ($('ship').textContent === 'Checking…') $('ship').textContent = 'Could not check right now'; throw e; } const s = (d.ships || [])[0], at = s && new Date(s.etaAt), min = s && Math.round((at - Date.now()) / 60000);
+  $('ship').textContent = s ? s.name : 'No ships on the way'; $('shipWhen').textContent = s ? (s.direction === 'eastbound' ? '→ Eastbound, ' : '← Westbound, ') + (min < 2 ? 'any minute now' : min < 60 ? 'in about ' + min + ' min' : 'around ' + time.format(at)) : '';
+}, 30);
+every(async () => { const d = await ask('/api/bridge-now'); if (!d.now) return; const old = !d.lastOkAt || Date.now() - d.lastOkAt > 18e5; $('bridge').textContent = old ? 'See bridge conditions' : { clear: 'All clear', closed: 'Closed', partial: 'Partly closed' }[d.now.kind] || d.now.status; $('bridgeWhen').textContent = old ? '' : 'Checked at ' + time.format(d.lastOkAt); }, 120);
+every(async () => {
+  let c; try { c = (await ask('/api/weather')).current; } catch (e) { if ($('wx').textContent === 'Checking…') $('wx').textContent = 'No reading right now'; throw e; }
+  $('wx').textContent = Units.deg(c.temperature_2m) + '°'; $('wind').textContent = c.wind_speed_10m < 2 ? 'No wind' : 'Wind ' + Units.wind(c.wind_speed_10m) + ' ' + Units.windSign + ' from the ' + ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(c.wind_direction_10m / 45) % 8] + (c.wind_gusts_10m >= c.wind_speed_10m + 8 ? ', gusts to ' + Units.wind(c.wind_gusts_10m) : '');
+}, 600);
+</script>
+<script src="/site.js" defer></script>
+</body>
+</html>
